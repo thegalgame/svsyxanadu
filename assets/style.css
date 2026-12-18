@@ -549,3 +549,19 @@ rt{color:var(--ruby); font-size:.62em; font-weight:400; line-height:1.1;
 .lyr-toggle[aria-pressed="true"]{background:var(--accent2); color:#fff}
 .lyr-hint{font-size:12px; color:var(--dim)}
 .lyrics-basic.hide-tr .kvt{display:none}
+
+/* ---------- 首页：词典补丁提示词入口（常显，不折叠） ---------- */
+.home-cta{display:block; position:relative; margin:0 0 28px; padding:20px 24px;
+  background:var(--panel); border:1px solid var(--accent); border-left:5px solid var(--accent);
+  border-radius:var(--radius); text-decoration:none; color:var(--fg)}
+.home-cta:hover{background:var(--panel2); text-decoration:none; border-color:var(--accent2)}
+.home-cta .hct-tag{display:inline-block; font:600 12px/1.5 system-ui,sans-serif;
+  color:var(--accent); letter-spacing:1px; margin-bottom:4px}
+.home-cta h2{margin:0 0 6px; font-size:21px; color:var(--fg)}
+.home-cta p{margin:0 0 12px; font-size:14px; color:var(--dim); line-height:1.8}
+.home-cta .hct-go{display:inline-block; font:600 14px/1.6 system-ui,sans-serif;
+  color:var(--accent); border-bottom:1px solid var(--accent)}
+.home-cta:hover .hct-go{color:var(--accent2); border-bottom-color:var(--accent2)}
+.home-cta .hct-sub{display:block; margin-top:9px; font:12.5px/1.7 system-ui,sans-serif; color:var(--dim)}
+@media(prefers-color-scheme:light){.home-cta{background:#fff9f2}}
+

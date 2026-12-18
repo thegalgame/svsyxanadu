@@ -1,0 +1,4899 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>游戏内词典补丁 · AI 协作提示词</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/ai_prompt.css">
+</head>
+<body>
+<main class="main">
+<section class="ap-hero">
+  <h1>游戏内词典补丁<span>AI 协作提示词</span></h1>
+  <p class="lead">把网页词条同步进游戏，从 HTML 到 patch2.xp3 的完整接力说明</p>
+  <div class="ap-alert">
+    <b>先选编码：</b>请优先生成 <b>UTF-16LE（默认汉化版）</b>，文件头必须是 <code>FF FE</code>。
+    如果生成 SJIS / cp932 的「正版包」，原版引擎缺少中文字形，补丁里的中文会显示成豆腐块或乱码。
+    因此本页两套提示词、全部脚本与源码，默认口径都是 UTF-16LE。
+    <br><b>KRZ 兜底：</b>若 exe 文件说明是 <code>TVP(KIRIKIRI) Z core…</code>，需要兜底编码时改用 <b>UTF-8</b>，其中 <code>*.csv</code> 与 <code>*.func</code> 用 <b>GB2312</b>；详见 <a href="#krz-enc">KRZ 兜底编码</a>。
+  </div>
+</section>
+
+<nav class="ap-jump" aria-label="页面内快捷跳转">
+  <a href="#quick">一页速览</a>
+  <a href="#safety">安全策略</a>
+  <a href="#version">版本与目录判定</a>
+  <a href="#ui">UI 与坐标系</a>
+  <a href="#mode-a">① 无源码用户</a>
+  <a href="#mode-b">② 有源码用户</a>
+  <a href="#convert">HTML → TXT</a>
+  <a href="#images">UI 图片</a>
+  <a href="#sjis">SJIS 正版应急</a>
+  <a href="#krz-enc">KRZ 兜底编码</a>
+  <a href="#unpack">解包 xp3</a>
+  <a href="#pack">封包 patch2.xp3</a>
+  <a href="#update">更新与回滚</a>
+  <a href="#pitfall">常见坑</a>
+  <a href="#verify">验收清单</a>
+  <a href="#sources">完整源码</a>
+  <a href="#index-rule">索引表规则</a>
+</nav>
+
+<h2 class="ap-h2" id="quick">一页速览</h2>
+<p class="ap-p">网页更新比补丁快，所以这份说明专门解决「把网页内容搬进游戏」这件事。先完成 <a href="#version">版本与目录判定</a>，再走下面的流程，顺序不能颠倒：</p>
+<div class="ap-flow">
+  <span>先判定 <b>版本 / 根目录</b></span><b>→</b>
+  <span>网页词条 <b>entry1 / entry2</b></span><b>→</b>
+  <span>转成 TXT <b>UTF-16LE + BOM</b></span><b>→</b>
+  <span>平铺进补丁文件夹 <b>不建子目录</b></span><b>→</b>
+  <span>补上 15 个脚本文件</span><b>→</b>
+  <span>补齐缺失的 <b>UI 图片</b></span><b>→</b>
+  <span>打包 <b>patch2.xp3</b></span>
+</div>
+<p class="ap-p">你只需要按自己的情况复制下面其中一段提示词发给 AI，其余细节它会自动按本页规则处理。</p>
+<div class="ap-note"><b>开始前的可选准备：</b>两段提示词都会让 AI 先在对话框里询问你要不要下载安装 kirikiri skill，你可以选择跳过。建议安装的理由是：Kirikiri 的 TJS 不是 JS/TS，没有专门的 skill 时 AI 很容易把 .tjs 当成 JavaScript/TypeScript 写，或在 patch 编号、编码、坐标上出错；选择不装也可以，但 AI 会改用更保守的口径（照抄基线源码、只做增量追加、每步确认）。skill 链接：<a href="https://skillhub.cn/skills/user_6820dc43/kirikiri-skill" target="_blank" rel="noopener">https://skillhub.cn/skills/user_6820dc43/kirikiri-skill</a></div>
+
+<h2 class="ap-h2" id="safety">两种模式的安全策略（先看这里）</h2>
+<p class="ap-p">两套提示词都要求 AI <b>只在新文件夹里操作，绝不直接改原文件</b>，但「新文件夹里的东西从哪来」不一样，这是两者最核心的区别：</p>
+<table class="ap-table">
+  <tr><th>步骤</th><th>① 无源码用户</th><th>② 有源码用户</th></tr>
+  <tr><td>目标目录预检</td><td>检测 game 根目录是否已有 patch2.xp3 等非官方补丁，有则先提示用户确认是否继续</td><td>不做此提示（因为基线本就从已有补丁里取）</td></tr>
+  <tr><td>新文件夹内容来源</td><td>直接把本页附录的 15 个完整源码复制进去；索引表 !xanadu.csv 按当前词条生成，不复制现存版本</td><td>先检测明文 patch2 / patch3 / patch4… 文件夹里的同名文件，取编号最大的那份；没有则从 data 取。索引表同样按当前词条重新生成</td></tr>
+  <tr><td>基线意义</td><td>附录即完整源码；只有 xp3 时 AI 读不到内部，先按根目录白名单自动判定原版，只有非白名单文件才询问，不能假装探测</td><td>编号大的补丁优先级高，取最大那份等于拿到「当前实际生效的版本」，避免旧文件回退</td></tr>
+  <tr><td>改动落点</td><td>只在新文件夹内</td><td>只在新文件夹内</td></tr>
+  <tr><td>原文件保护</td><td>不碰 patch.xp3 / data.xp3</td><td>原 patchN/ 与 data/ 逐字节不动，改错删掉新文件夹即可重来</td></tr>
+</table>
+<div class="ap-alert"><b>为什么要「先复制再改」：</b>Kirikiri 按编号从小到大搜索补丁，编号越大同名文件越优先。有源码时若不取最大补丁的同名文件，很可能在新的高编号补丁里放回一个旧版本，把之前修好的内容覆盖掉。先在副本上改，原游戏和原补丁始终完好，出了问题只需删掉新文件夹重来。</div>
+
+<h2 class="ap-h2" id="version">版本与目录判定（先判定环境，再动手）</h2>
+<p class="ap-p">在生成任何补丁前，先做只读判定：① 读取游戏 exe 的版本信息区分 KR2 / KRZ；② 列出根目录第一层名字，对照白名单判断是否原正版；③ 根据结果决定 UI 基线与是否询问用户。只看文件名和版本信息，不运行游戏、不修改文件、不假装读取 xp3 内部。</p>
+<table class="ap-table">
+  <tr><th>检查结果</th><th>含义</th><th>后续处理</th></tr>
+  <tr><td>exe 文件说明含 <code>TVP(KIRIKIRI) 2 core</code></td><td>KR2（原版 / 汉化版都基于它）</td><td>继续看根目录白名单；默认编码仍 UTF-16LE，只有用户明确坚持 SJIS 才走应急</td></tr>
+  <tr><td>exe 文件说明含 <code>TVP(KIRIKIRI) Z core</code></td><td>KRZ（Kirikiri Z）</td><td>通常已有完整移植补丁包；按实际明文/补丁基线处理；需要兜底时文本 UTF-8、CSV 与 <code>.func</code> 用 GB2312，见 <a href="#krz-enc">KRZ 兜底编码</a></td></tr>
+  <tr><td>根目录全部命中白名单</td><td>原正版目录</td><td>不再问版本；UI 按原版 7 按钮、间距 80、最大 y=534、无 bgm2/xanadu</td></tr>
+  <tr><td>出现非白名单文件名</td><td>汉化版 / 已装补丁 / 其它版本</td><td>只问一次「是否为 DMM DL 正版（大小写严格一致）」；答否再问标题菜单有无词典入口或按钮数 7/9</td></tr>
+  <tr><td>AI 读不到 xp3 内部</td><td>只能看到文件名</td><td>禁止假装探测；可请用户按 <a href="#unpack">GARBro 解包</a>到临时目录；否则按判定后的基线生成并说明假设</td></tr>
+</table>
+<div class="ap-note"><b>编码选择速查（默认 / SJIS 应急 / KRZ 兜底）：</b>
+<ul class="ap-list">
+  <li><b>默认：</b>UTF-16LE + BOM（<code>FF FE</code>），用于默认汉化版与一般补丁。</li>
+  <li><b>SJIS 应急：</b>只有用户明确坚持在 DMM DL 原正版上出 SJIS 包时才用，严格 <code>shift_jis</code>；只及字形，不保证语义完全相当。</li>
+  <li><b>KRZ 兜底：</b>exe 为 <code>TVP(KIRIKIRI) Z core…</code> 且需要兜底时：文本 / TJS / KS / TXT 用 <b>UTF-8</b>，CSV 与 <code>.func</code> 用 <b>GB2312</b>，见 <a href="#krz-enc">KRZ 兜底编码</a>。</li>
+</ul>
+自动判定为原正版只影响 UI 基线与读取口径，不会自动切到 SJIS；若在用户环境实测出现豆腐块/乱码，立即停手向用户确认编码，不要把几套编码混用。</div>
+<div class="ap-alert"><b>无源码且只有 xp3：AI 很可能读不到内部内容，禁止假装探测。</b>普通用户手上通常只有 <code>data.xp3</code> / <code>patch.xp3</code>，AI 往往只能看到文件名，无法确认 xp3 里的 <code>title.csv</code> / <code>title.func</code> / <code>soundmode2.ks</code>。提示词 A 已改为<b>不先问版本，先看根目录第一层文件名</b>（不读 <code>plugin/</code>、<code>savedata/</code> 内部，<code>savedata/</code> 可缺；每个 xp3 的 <code>*.xp3.sig</code> 属正常），按下面白名单做<b>大小写严格一致</b>的判定：全部命中就直接判定为原正版（7 按钮、间距 80、最大 y=534、无 bgm2/xanadu），不再询问；只有出现非白名单文件名时，才问「这是否为 DMM DL 正版？」。若答否，再问标题菜单是否已有「用语词典」入口（或按钮数 7/9）；已有入口只更新词条数据与词典脚本，不再追加 xanadu 按钮；没有入口再按判定基线追加。仍无法判定时，默认按汉化版基线（UTF-16LE、9 按钮、间距 70）生成并说明是假设；菜单错位或乱码就停手，让用户提供标题菜单截图或只导出 <code>title.csv</code>。愿意自己解包则按下方 <a href="#unpack">GARBro 解包 xp3</a> 操作，解包后 AI 读真实文件、不再用默认假设。xp3 里 soundmode2/bgm2 看不到就不写相关跳转。</div>
+<div class="ap-note"><b>原正版根目录白名单（自动判定用，大小写必须严格一致）：</b>
+只看游戏根目录第一层名字；<code>plugin/</code>、<code>savedata/</code> 两个明文文件夹不用看内部，有就行，<code>savedata/</code> 没有也正常（没运行过游戏）。每个 xp3 都对应一个 <code>*.xp3.sig</code> 签名文件，一律算正常。
+<ul class="ap-list">
+  <li><b>目录：</b><code>plugin/</code>、<code>savedata/</code>（可缺）</li>
+  <li><b>XP3：</b><code>bgm.xp3</code>、<code>data.xp3</code>、<code>patch.xp3</code>（可选，V1.01 补丁）、<code>evimage.xp3</code>、<code>fgimage.xp3</code>、<code>voice.xp3</code>，以及对应的 <code>*.xp3.sig</code></li>
+  <li><b>其他必要文件：</b><code>readme.txt</code>、<code>SupportTools.exe</code>、<code>Uninstall.exe</code>、<code>ファイル破損チェックツール.exe</code>、<code>ファイル破損チェックツール.ini</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf</code>、<code>少女神域∽少女天獄 -the garden of fifth zoa-.cfu</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe</code></li>
+  <li><b>可能存在的官方内容：</b><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-_patch_v1_01.exe</code>、<code>patch.txt</code></li>
+  <li><b>LEGUI 文件（存在完全正常）：</b><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.le.config</code></li>
+  <li><b>兼容 kirikiri old 2（存在也算正常）：</b><code>patch.tjs</code></li>
+</ul>
+<b>判定：</b>全部在上述范围内（<code>patch.xp3</code>、<code>savedata/</code> 允许不存在）→ 直接判定为<b>原正版</b>，不再问版本；只有出现非白名单文件名时，才询问是否为 <b>DMM DL 正版</b>（大小写严格一致）。自动判定原版只影响 UI 基线，不会自动改成 SJIS 包；输出编码仍按页首规则默认 UTF-16LE。</div>
+<div class="ap-note"><b>KR2 / KRZ 自动检测：读取游戏 exe 的「文件说明」</b>
+在 Windows 下，AI 可以用 PowerShell 只读 exe 版本信息（不运行 exe）：<br>
+<code>(Get-Item -LiteralPath '&lt;游戏exe完整路径&gt;').VersionInfo.FileDescription</code><br>
+- <b>KR2：</b><code>TVP(KIRIKIRI) 2 core / Scripting Platform for Win32</code>（<code>)</code> 与 <code>2</code> 之间有一个空格；实测 FileVersion 2.31.2013.330）
+- <b>KRZ：</b><code>TVP(KIRIKIRI) Z core / Scripting Platform for Win32</code>（<code>)</code> 与 <code>Z</code> 之间有一个空格；实测 FileVersion 1.4.0.8）
+只需匹配子串 <code>TVP(KIRIKIRI) 2 core</code> 或 <code>TVP(KIRIKIRI) Z core</code>。如果 AI 不能执行命令或读不到版本信息，不要假装读过；请让用户右键游戏 exe → 属性 → 详细信息 →「文件说明」，把这一行发给 AI。两者都不是或读不到时，继续按目录白名单与明文文件判断。</div>
+
+<h3 class="ap-h3" id="env-probe">只读环境探测：一次收集判定所需信息</h3>
+<p class="ap-p">AI 能执行命令时，把下面的占位路径换成实际路径后只读运行；不能执行时，把同样内容拆成问题让用户手动回复。不要读取 xp3 内部，不要启动游戏 exe。</p>
+<div class="ap-prompt">
+  <div class="bar"><b>只读环境探测（PowerShell）</b><span>点右侧按钮复制命令</span><button type="button" class="cp" data-copy="prompt">复制命令</button></div>
+  <pre class="prompt">$root = '&lt;游戏根目录&gt;'
+Write-Output '=== ROOT ==='
+Get-ChildItem -LiteralPath $root -Force | Sort-Object Name | Select-Object @{n='Type';e={if($_.PSIsContainer){'DIR'}else{'FILE'}}},Name
+Write-Output '=== EXE ==='
+Get-ChildItem -LiteralPath $root -Filter *.exe -File | Where-Object { $_.Name -like '*Fifth Zoa*' } | ForEach-Object {
+  $v = $_.VersionInfo
+  [PSCustomObject]@{ Name=$_.Name; FileDescription=$v.FileDescription; FileVersion=$v.FileVersion }
+}
+Write-Output '=== PATCH XP3 ==='
+Get-ChildItem -LiteralPath $root -Filter 'patch*.xp3' -File | Sort-Object Name | Select-Object Name,Length</pre>
+</div>
+<div class="ap-note"><b>统一回报模板（用户手动复制填写）：</b><br>
+<code>根目录清单：……</code><br>
+<code>游戏 exe 文件名：……</code><br>
+<code>文件说明 FileDescription：……</code><br>
+<code>已有 patchN.xp3：……（没有写“无”）</code><br>
+<code>标题菜单有无「用语词典」入口 / 按钮数：……</code><br>
+<code>是否愿意用 GARBro 自行解包：是 / 否</code><br>
+<code>标题菜单截图 / 报错截图：……</code></div>
+
+<h2 class="ap-h2" id="ui">UI 与坐标系：为什么不能照抄坐标</h2>
+<p class="ap-p">词条数据可以整份替换，但标题菜单的 UI 不行。三套 title.csv 的真实差异如下，照抄补丁版坐标会让原版用户出问题：</p>
+<table class="ap-table">
+  <tr><th>项目</th><th>原正版</th><th>汉化版 / 补丁版</th></tr>
+  <tr><td>编码</td><td>cp932 / Shift-JIS（无 BOM）；按 cp932 解码按钮名即正确日语「はじめ」，按 GB18030 解才会看到「偼偠傔」这种乱码假名</td><td>UTF-16LE + BOM，日文名</td></tr>
+  <tr><td>按钮数</td><td>7 个（无 bgm2、无 xanadu）</td><td>9 个（多 bgm2、xanadu）</td></tr>
+  <tr><td>y 间距</td><td>80（54→534）</td><td>70（54→614）</td></tr>
+  <tr><td>最后一个按钮 y</td><td>534</td><td>614</td></tr>
+</table>
+<div class="ap-alert"><b>照抄会怎样：</b>把补丁版 title.csv 整份盖到原正版上，按钮坐标从间距 80 变成 70、凭空多出两个按钮，原版背景图对不上，菜单会明显错位；编码从 cp932 变 UTF-16LE，整份菜单按钮名会乱码。正确做法是<b>只增量追加 xanadu 入口</b>：保留用户原有按钮，新按钮 y = 最后一个按钮 y + 基线间距（原版 534+80=614）。判断是否超出背景用可见内容底部 = y + 图内偏移 31 + 图高 64 = y+95（不是按钮框高 131），原版 y=614 时可见底部 709，仍在 720 内；汉化版本身已含 xanadu 按钮，无需追加。编码跟随用户基线，按钮素材文件名里的名字也要与 title.csv 里的按钮名一致。</div>
+<div class="ap-alert"><b>按钮名默认直接用日语本名：</b>はじめ／つづき／設定／終了／シーン，背景 base 用「背景(デフォルト)」，xanadu、bgm2 保持 ASCII 不变。绝大多数用户照这条做即可，<b>不需要做英文→日语的转换</b>，也不要改用户原有的键名。</div>
+<div class="ap-alert"><b>最高优先级：只写用户目录里真实存在的场景/文件引用。</b>这不是 krz 专属规则：krz 用户默认已带完整补丁包，真正容易缺文件的是 <b>KR2 原版或只装了汉化版的用户</b>。附录的 <code>title.ks</code> / <code>custom.ks</code> / <code>title.func</code> 是「汉化版 + 其他补丁」的完整版，带 <code>*soundmode2</code>、<code>[sysjump from="title" to="soundmode2"]</code>、<code>func,bgm2</code> 等别的补丁跳转，依赖 <code>soundmode2.ks/.csv/.func</code> 与对应 PNG；原正版通常只有 <code>soundmode.ks</code>，照抄会一点按钮就跳到不存在的场景、直接报错。动手前先列出用户目录里实际存在的 .ks/.func/.csv 和 PNG，写进去的每个 <code>storage</code> / <code>target</code> / <code>sysjump</code> 目标都必须能在用户目录里找到；只有 xp3 时 AI 只能看到 .xp3 文件名、读不到内部，不要假装列出其中的文件，这时只写本补丁自带文件和词典必需入口；<code>soundmode2/bgm2</code> 一律不写。</div>
+<details class="krz-box"><summary>仅 krz 移植版需要看：英文键名还原对照表（点击展开，其他用户跳过）</summary><div>
+如果基线 title.csv 里出现 hachime／tsuduki／setting／owari／Scene／background 这类英文键名，说明用户用的是 krz 移植版——这些英文名是移植到 krz 时临时改掉的，不是原名。此时才按对照表还原：hachime=はじめ、tsuduki=つづき、setting=設定、owari=終了、Scene=シーン、background=背景(デフォルト)；xanadu、bgm2 本就是 ASCII 不变。非 krz 用户跳过这段。
+</div></details>
+<p class="ap-p">词典内部页 <code>xanadu_index.csv</code> / <code>xanadu_word.csv</code> 是固定 1280×720 布局，与标题菜单无关，可整份使用附录版；编码默认保持 UTF-16LE，若走 KRZ 兜底则这两个 CSV 用 GB2312，SJIS 应急才转 shift_jis。两套提示词里都已写入这套自适应规则。</p>
+
+<h2 class="ap-h2" id="mode-a">① 普通用户（没有源码）</h2>
+<p class="ap-p">适用：手上只有游戏本体和网页，没有解包目录、不会写 TJS。这段提示词<b>从零开始</b>说明每一步怎么做，并把涉及修改的 tjs / ks / csv / func 完整源码放在页面末尾，AI 可以直接取用。注意：如果用户只有 <code>.xp3</code>，AI 往往读不到 xp3 内部；提示词会先看根目录第一层文件名，按原正版白名单自动判定，全部命中就不再问版本，只有出现非白名单文件才询问是否 DMM DL 正版；同时可读取游戏 exe 的「文件说明」区分 KR2（<code>TVP(KIRIKIRI) 2 core</code>）与 KRZ（<code>TVP(KIRIKIRI) Z core</code>），读不到就请用户看 exe 属性，不假装读过；仍无法判定时按汉化版默认基线生成并说明假设，不会假装探测 xp3。如果用户愿意自己用 GARBro 解包到独立临时目录，可按下方 <a href="#unpack">GARBro 解包 xp3</a> 操作，提示词随后会读取真实文件、不再走默认假设。</p>
+<div class="ap-prompt">
+  <div class="bar"><b>提示词 A · 无源码用户</b><span>点右侧按钮复制整段</span><button type="button" class="cp" data-copy="prompt">复制提示词</button></div>
+  <pre class="prompt">你是 Kirikiri2 游戏补丁开发助手。请严格按下面的步骤，为《少女神域∽少女天獄》制作「游戏内词典」补丁包。
+
+【前置：建议先安装 kirikiri skill（可选，但必须先询问用户，不要跳过）】
+正式动手前，先在对话框里问用户一句，等回答后再继续：
+  "Kirikiri 的 TJS 和 JS/TS 是完全不同的语言。没有专门的 kirikiri skill 时，AI 很容易把 .tjs 当成 JavaScript/TypeScript 来写（let/const、箭头函数、import、模板字符串等），或在 patch 编号、编码、坐标上出错。建议先下载并安装 kirikiri skill：https://skillhub.cn/skills/user_6820dc43/kirikiri-skill 。是否现在前往下载安装？还是不安装、直接继续？"
+- 用户选择"去下载/安装"：把链接再发一次，等用户装好再继续；之后所有 TJS/KS 写法与补丁机制判定，都以该 skill 的资料为准。
+- 用户选择"不下载/直接继续"：尊重选择，不要反复劝说，继续下面的步骤。但风险会提高，因此必须改用更保守的口径：
+  1) 所有 .tjs/.ks/.func 一律照抄本页附录源码，只做增量追加，不凭记忆重写；
+  2) 绝不套用 JS/TS 的写法（let/const、箭头函数 =&gt;、import/export、模板字符串、=== 等）；需要新代码时只照附录里已有的写法套，不自己发明语法；
+  3) 每一步改动先逐条报给用户确认，再写入文件；
+  4) 涉及 patch 编号、编码、坐标时一律按本页规则复核，不凭经验推断。
+
+用户手上没有游戏源码。所有需要修改/覆盖的 tjs、ks、csv、func 文件的完整源码，已经附在本页面「附录：完整源码」一节，请直接取用，不要向用户索要源码，也不要凭空重写这些文件。
+注意：索引表 !xanadu.csv 不在附录里——它的内容会随网页词条增减而变化，照抄任何一份现存索引都会过期。必须按本提示词的规则，从当前网页词条动态生成。
+
+【目标】
+把词典网页里 html/entry1/ 与 html/entry2/ 下的全部词条页，转成游戏内可读取的词典数据；让游戏标题菜单出现「用语词典」入口，并能在游戏内按分类/五十音检索、点开阅读。
+
+【强制约定 —— 违反任意一条都会导致补丁失效】
+1. 编码优先 UTF-16LE + BOM（文件头 FF FE）。这是默认汉化版。
+   不要主动生成 SJIS / cp932 正版包：原版 SJIS 引擎缺少中文字形，补丁里的中文会显示成豆腐块或乱码。
+   只有用户明确说自己只有 DMM DL 正版、且坚持要 SJIS 包时，才按本页「SJIS 正版应急」一节处理：用严格 shift_jis
+   判定，把非 SJIS 的字换成 SJIS 词典里已有的字，并参考「正版词条翻译说明」词条与收起的转换报告。
+   KRZ 兜底：若 exe 文件说明为 TVP(KIRIKIRI) Z core / Scripting Platform for Win32（KRZ）且需要兜底编码，文本 / TJS / KS / TXT 用 UTF-8，*.csv 与 *.func 用 GB2312；这是另一个兜底方案，不要与 UTF-16LE / SJIS 混用，详见下面「KRZ 兜底编码分支」。
+2. 补丁包内文件一律平铺在根目录，不能建子文件夹。Kirikiri 的 patch 归档不支持补丁内子目录。
+3. 原游戏已经带有 patch.xp3，所以新包必须命名为 patch2.xp3。若目录里已有 patch2.xp3 且不是确认的旧词典补丁，则顺延为 patch3.xp3，禁止跳号；若确认是旧词典补丁，先备份，再覆盖同名或顺延 patch3（推荐顺延，回退只需删新包）。
+4. 不要修改、覆盖或删除原有的 patch.xp3 和 data.xp3，也不要删除官方 *.xp3.sig。
+5. 图片（PNG）一律原样复制，不要转码、不要重命名。
+
+【最高优先级：只写用户目录里真实存在的场景/文件引用，绝不照抄补丁版跳转】
+**这不是 krz 专属规则。** krz 移植版用户默认已带完整补丁包；真正容易缺文件的是 KR2 原版或只装了汉化版的用户，所以这条对他们优先级最高。能读到明文目录时（有源码或已装明文补丁），动手前先列出用户游戏目录里实际存在的 .ks / .func / .csv 和 PNG（先看正版目录，再看已装补丁），你写进去的每一个 storage / target / sysjump 目标都必须能在用户目录里找到对应文件。只有 xp3 时你只能看到 .xp3 文件名、读不到内部，不要假装列出 xp3 里的文件；这时只写本补丁自身提供的文件和词典必需入口，soundmode2/bgm2 等其它补丁目标一律不写。
+本页附录的 title.ks / custom.ks / title.func 是「汉化版 + 其他补丁」的完整版，里面带有指向附加功能的标签和跳转，例如 `*soundmode2`、`[sysjump from="title" to="soundmode2"]`、`func,bgm2`（第二套 BGM 鉴赏）。这些依赖 soundmode2.ks / soundmode2.csv / soundmode2.func 与对应 PNG。实测原正版目录里**只有 soundmode.ks，没有 soundmode2.ks**；完全没装非官方补丁的用户这些文件都不存在。把补丁版这些行照抄进去，按钮一点就跳到不存在的场景，直接报错。
+只追加本词典必需的那一个 xanadu 入口及其自带依赖（encyclopedia、lass_xanadu.tjs、!xanadu.csv、xanadu_index/word 等），附录里属于别的补丁的功能（soundmode2/bgm2 等）一律不要写进去——本词典不依赖它们。
+
+【条件分支：用户坚持要 SJIS 正版包时】
+默认仍按 UTF-16LE 做。仅在用户明确「只有 DMM DL 正版、必须要 SJIS」时执行：
+  - 判定必须用 Python 严格 shift_jis 编解码器（JIS X 0208），不要用 cp932——cp932 能编出 NEC/IBM 扩展区的字节，
+    但正版引擎按标准表解码会取到别的字或显示「？」。
+  - 把非 SJIS 的字换成 SJIS 词典里已有的字：人工词表 → 简体专用字的日文写法 → 繁简转换
+    （繁体字形在 SJIS 内就保留繁体，不在则退回日文新字体）→ 日文原文一字不动。
+  - 先读 html/entry1/003_正版词条翻译说明.html 并按它工作：字形以中文读者读得通为先（後／機／裡／無／個）；
+    中文独有的词改日文或文言（彼女／汝／罷／麼）；作品固有名词保持日文原文（惺鳳館学園、十都川大学）；
+    原本就是日文的词（魔術・合議制）不改。局限要如实告知：只及字形，不保证语义完全相当。
+  - 文件名也要落在 JIS X 0208 内，并与 !xanadu.csv 引用逐字一致；0x8160 统一输出 U+301C（字节不变）。
+  - 展开本页「SJIS 正版应急」里收起的《patch_src_sjis转换报告》，里面有 568 种字符替换对照、33 个文件名改写、
+    标题按钮名还原表，优先复用而不是自己现编。
+  - 自检：所有文本/脚本严格 shift_jis 解码通过、文件名零越界、字节往返一致。
+
+【KRZ 兜底编码分支：UTF-8 + CSV/func GB2312】
+仅当 exe 文件说明匹配 KRZ（TVP(KIRIKIRI) Z core / Scripting Platform for Win32），且默认 UTF-16LE 不适用、需要另一个兜底时启用：
+  - 文本 / TJS / KS / TXT 等正文文件用 UTF-8，不要带 UTF-16LE BOM；
+  - *.csv 与 *.func（title.csv、xanadu_index.csv、xanadu_word.csv、!xanadu.csv 与全部 .func）用 GB2312；
+  - 同一补丁内不要混用 UTF-16LE / SJIS / UTF-8；转换后分别按 UTF-8 与 GB2312 严格解码自检；
+  - 这是 KRZ 兜底方案，不是默认方案；不确定引擎时先按「KR2 / KRZ 判定」读 exe 文件说明，不要猜。
+
+【UI 图片尺寸参照表 —— 生成/替换图片必须严格按此尺寸，图片不能被挤掉】
+下面列出本补丁用到的每一张 UI 图片的实际像素尺寸（宽 x 高）。当你需要生成占位图、替换美术或重画任何 UI 时，必须让成品尺寸与本表逐像素一致：尺寸的用途是让 Kirikiri 按 CSV 里的坐标原样摆放，图片一旦偏大会被裁切/挤出、偏小会留白或错位，所以「图片不合适」时宁可保持正确尺寸只换内容，也绝不要改动像素大小。若图片上要放文字（如按钮标签），也要按这个尺寸排版，不要放大画布。
+sysmenu@xanadu%button;off.png                          132 x 115  
+sysmenu@xanadu%button;over.png                         125 x 113  
+title@bgm2%button;normal.png                           442 x 64   
+title@xanadu%button;normal.png                         442 x 64   
+title@xanadu%button;over.png                           494 x 131  
+xanadu_index@base%base.png                            1280 x 720  
+xanadu_index@index__a%button;normal.png                127 x 55   
+xanadu_index@index__a%button;on.png                    147 x 43   
+xanadu_index@index__a%button;over.png                  122 x 43   
+xanadu_index@index__back%button;normal.png             151 x 55   
+xanadu_index@index__back%button;over.png               146 x 43   
+xanadu_index@index__en%button;normal.png               127 x 55   
+xanadu_index@index__en%button;on.png                   147 x 43   
+xanadu_index@index__en%button;over.png                 122 x 43   
+xanadu_index@index__ha%button;normal.png               127 x 55   
+xanadu_index@index__ha%button;on.png                   148 x 43   
+xanadu_index@index__ha%button;over.png                 122 x 43   
+xanadu_index@index__ka%button;normal.png               127 x 55   
+xanadu_index@index__ka%button;on.png                   148 x 43   
+xanadu_index@index__ka%button;over.png                 122 x 43   
+xanadu_index@index__ma%button;normal.png               127 x 55   
+xanadu_index@index__ma%button;on.png                   147 x 43   
+xanadu_index@index__ma%button;over.png                 122 x 43   
+xanadu_index@index__na%button;normal.png               127 x 55   
+xanadu_index@index__na%button;on.png                   147 x 43   
+xanadu_index@index__na%button;over.png                 122 x 43   
+xanadu_index@index__num%button;normal.png              127 x 55   
+xanadu_index@index__num%button;on.png                  147 x 43   
+xanadu_index@index__num%button;over.png                122 x 43   
+xanadu_index@index__ra%button;normal.png               127 x 55   
+xanadu_index@index__ra%button;on.png                   147 x 43   
+xanadu_index@index__ra%button;over.png                 122 x 43   
+xanadu_index@index__sa%button;normal.png               127 x 55   
+xanadu_index@index__sa%button;on.png                   147 x 43   
+xanadu_index@index__sa%button;over.png                 122 x 43   
+xanadu_index@index__ta%button;normal.png               127 x 55   
+xanadu_index@index__ta%button;on.png                   147 x 43   
+xanadu_index@index__ta%button;over.png                 122 x 43   
+xanadu_index@index__wa%button;normal.png               127 x 55   
+xanadu_index@index__wa%button;on.png                   147 x 43   
+xanadu_index@index__wa%button;over.png                 122 x 43   
+xanadu_index@index__ya%button;normal.png               127 x 55   
+xanadu_index@index__ya%button;on.png                   147 x 43   
+xanadu_index@index__ya%button;over.png                 122 x 43   
+xanadu_index@next%button;normal.png                     47 x 41   
+xanadu_index@next%button;over.png                       53 x 47   
+xanadu_index@prev%button;normal.png                     47 x 41   
+xanadu_index@prev%button;over.png                       53 x 47   
+xanadu_index@slider%slider;normal.png                   28 x 29   
+xanadu_index@slider%slider;over.png                     28 x 29   
+xanadu_index@slider%slider;region.png                   24 x 441  
+xanadu_new.png                                          64 x 32   
+xanadu_word@base%base.png                             1280 x 720  
+xanadu_word@down%button;normal.png                      47 x 41   
+xanadu_word@down%button;over.png                        53 x 47   
+xanadu_word@index%button;normal.png                    143 x 31   
+xanadu_word@index%button;over.png                      148 x 37   
+xanadu_word@knob%button;normal.png                      28 x 29   
+xanadu_word@knob%button;over.png                        28 x 29   
+xanadu_word@knob%button;region.png                      24 x 393  
+xanadu_word@knobregion%button.png                       24 x 393  
+xanadu_word@return%button;normal.png                   143 x 31   
+xanadu_word@return%button;over.png                     148 x 37   
+xanadu_word@up%button;normal.png                        47 x 41   
+xanadu_word@up%button;over.png                          53 x 47   
+说明：这张表由当前补丁里的 PNG 实际尺寸生成。若用户基线是别的版本（如 krz 移植版、原正版），且能读到明文 PNG，尺寸以用户实际生效的 PNG 为准，先探测再生成；只有 xp3 读不到内部时，按本表与 patch 文件夹里的 CSV 尺寸生成占位图，并向用户说明这是默认基线，不要假装探测过 xp3。
+
+【UI 与坐标：不要照抄补丁版的坐标，必须自适应】
+这是最容易出问题的一环。本页附录的 title.csv / title.func / xanadu_index.csv 等 UI 文件，坐标是按「已经装了汉化版（9 个按钮、间距 70、最大 y=614）」的基线做的。但用户的游戏可能是原正版（cp932/Shift-JIS 编码、7 个按钮、间距 80、最大 y=534）或别的非官方补丁，照抄会让按钮掉出背景、间距突兀、甚至整个菜单错位。
+
+【无源码且只有 xp3：读不到内部内容时的强制回退】
+无源码用户通常只有 data.xp3、patch.xp3，AI 一般只能看到文件名，无法直接读取或确认 xp3 里的 title.csv / title.func / soundmode2.ks。禁止假装已经解开或探测过 xp3 内容，也不要把 xp3 当文件夹扫描；不要因为读不到 xp3 就擅自停下整套流程。
+不要先问用户版本；先列出游戏根目录第一层的文件/文件夹名（只看名字，不读内容；plugin/、savedata/ 两个明文文件夹不用看内部，有就行，savedata 没有也正常）。能执行命令时可用页面「只读环境探测」命令一次输出根目录、exe 文件说明与 patch*.xp3；不能执行时按页面「统一回报模板」问用户，不要假装读取。按下面白名单做大小写严格一致的判断：
+- 必要/正常目录与文件：plugin/、savedata/（可缺）、bgm.xp3、data.xp3、patch.xp3（可选，V1.01 补丁）、evimage.xp3、fgimage.xp3、voice.xp3；每个 xp3 对应的 *.xp3.sig 签名文件一律算正常；readme.txt、SupportTools.exe、Uninstall.exe、ファイル破損チェックツール.exe、ファイル破損チェックツール.ini、少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf、少女神域∽少女天獄 -the garden of fifth zoa-.cfu、少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe
+- 可能存在的官方内容：少女神域∽少女天獄 -The Garden of Fifth Zoa-_patch_v1_01.exe、patch.txt
+- LEGUI 文件（正常）：少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.le.config
+- 兼容 kirikiri old 2 的文件（正常）：patch.tjs
+如果根目录所有名字都在白名单内（patch.xp3、savedata 允许不存在）：直接判定为原正版（DMM DL / 日文原版），不要再问用户版本；按原正版 7 按钮基线处理（间距 80、最大 y=534、无 bgm2/xanadu）。只有出现非白名单文件名时，才询问用户：「这是否为 DMM DL 正版？（文件名大小写严格一致）」答「是」按原正版基线；答「否」再问标题菜单是否已有「用语词典」入口（或按钮数 7/9），没有入口就按汉化版基线（9 按钮、间距 70、UTF-16LE）重建。
+【KR2 / KRZ 判定：读取游戏 exe 的「文件说明」】
+不要凭感觉猜引擎。游戏根目录里的《少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe》带有版本信息，读取它的 FileDescription（文件说明，只读，不要运行 exe）：
+- KR2：TVP(KIRIKIRI) 2 core / Scripting Platform for Win32（`)` 与 `2` 之间有一个空格）
+- KRZ：TVP(KIRIKIRI) Z core / Scripting Platform for Win32（把 2 换成 Z，`)` 与 `Z` 之间同样有一个空格）
+判定时匹配子串 `TVP(KIRIKIRI) 2 core` 或 `TVP(KIRIKIRI) Z core` 即可；实测 KR2 游戏 exe 的 FileVersion 为 2.31.2013.330，KRZ 为 1.4.0.8。
+Windows 下优先用 PowerShell 只读读取：
+  (Get-Item -LiteralPath '&lt;游戏exe完整路径&gt;').VersionInfo.FileDescription
+如果 AI 不能执行命令或读不到版本信息：不要假装读过，改请用户右键游戏 exe → 属性 → 详细信息 →「文件说明」，把这一行原样发给 AI。两者都不是或仍读不到时，按目录白名单和明文文件继续判断，不要硬猜。
+
+注意：自动判定为原正版只影响 UI 基线与读取口径，不会自动改成 SJIS 包；输出编码仍按前面强制约定默认 UTF-16LE，只有用户明确坚持 SJIS 正版包时才走「SJIS 正版应急」。
+- 已有词典入口：本次只更新词条 TXT、!xanadu.csv 与词典脚本；title.csv / title.func 中已有的 xanadu 入口保持原样，不要重复追加，也不要删掉用户原有按钮。
+- 没有词典入口：按上面判定的基线重建并追加。原正版 7 按钮：y 从 54 起、间距 80 到 534，不含 bgm2/xanadu，再追加 xanadu 到 y=614，不要照抄附录 9 按钮坐标或 bgm2 行；汉化版：保留原有按钮，按最后一个按钮 y + 基线间距推算，通常追加到 y=614。
+- 仍无法判定（非白名单、用户也说不清）时：默认按「汉化版基线」（UTF-16LE、9 按钮、间距 70）生成，但必须明确告诉用户这是默认假设，并以游戏内实际菜单为准；若出现菜单错位或乱码，立即停手，让用户发标题菜单截图或只导出 title.csv 再调整，不要自行猜测结构。
+- 用户愿意自己解包时（可选，但能让基线更准确）：请用户本人用 GARBro 把 xp3 解包到新建的临时文件夹（不要解到游戏根目录，不要改原 xp3），然后把目录路径给你。解包步骤：
+  1) 双击对应 xp3 包体，加密方式：没有加密；
+  2) 进入 xp3 包体后，选择要提取的文件或全选；
+  3) 右键 → 选择输出路径（只有有的选项才需要参考）；
+  4) 将图片另存为：保持原样；将音频转换为常规格式：不勾选。
+  只判断基线时至少提取 title.csv、title.func、title.ks、custom.ks 与已有 soundmode*.ks（若存在）；要完整检查可全选。解包完成后按明文目录正常探测，不再使用「默认按汉化版基线」的假设；解包目录只是只读参考，补丁仍然只在新建的 patchN 文件夹里制作。
+- 无论哪种情况，都不得照抄 soundmode2/bgm2 跳转：xp3 里是否有这些文件你看不到，一律不写；即使用户解包后确认存在这些文件，本词典也不依赖它们，不要顺手带进来。
+
+处理规则：
+
+1. 有源码/能读到明文时，先探测用户当前实际生效的 title.csv 和 title.func（取游戏根目录/已装补丁里编号最大的那份，方法见步骤 0），读出它的编码、按钮数量、按钮的 x/y/宽/高、以及 y 的递增间距。无源码且只有 xp3 时读不到内部，按上面「无源码且只有 xp3」的规则先按目录白名单自动判定、必要时询问、请用户解包，或走默认基线，不要假装探测。
+2. 不要整份覆盖 title.csv / title.func。以用户当前这份为基线，只做「增量追加」：保留他原有的全部按钮与坐标，仅追加本补丁新增的入口（xanadu 词典按钮；若他还没有 bgm2 也一并考虑，但 bgm2 是另一补丁的功能，非本词典必需，加之前先问用户）。
+3. 新按钮坐标按用户基线的间距推算：新 y = 当前最后一个按钮的 y + 基线间距；x 与宽高沿用基线里其它按钮的值。例如原正版最后一个按钮 y=534、间距 80，词典按钮放 y=614。判断是否超出背景要用**可见内容底部 = y + 图内偏移 y + 图高**（按钮框高 131，但 normal 图内偏移 y=31、图高 64，即 y+95），不是按钮框高 131——原版 y=614 时可见底部 709，仍在 720 内，可用。注意汉化版本身已含 xanadu 按钮（y=614），无需再追加；只有基线缺 xanadu 时才加，若加完超出 720 就压缩间距或问用户怎么排。
+4. 编码跟随用户的基线：原正版是 cp932（Shift-JIS，无 BOM），用 cp932 解码后按钮名就是正确的日语「はじめ／つづき／設定／終了／シーン」，继续用 cp932 并沿用这些日语键名。注意：若你用错编码（比如按 GB18030 解）会看到「偼偠傔」这类乱码假名，那是解码错误，不是文件里真的写成那样，不要照着乱码写回去。
+5. 按钮名默认直接用日语本名：はじめ／つづき／設定／終了／シーン，背景 base 用「背景(デフォルト)」，xanadu 与 bgm2 保持 ASCII 不变。绝大多数用户照这条做即可，不需要做英文→日语的转换，也不要去改用户原有的键名。
+6. title.func 同样只追加一行 xanadu 入口（target 指向 *xanadu，recthit,false），按钮名要和 title.csv 保持一致（用日语键名，或用户基线里已有的对应名字），不要覆盖原有 func 行。
+7. 按钮素材 PNG（title@xanadu%button;normal.png / over.png）文件名里的名字必须和 title.csv 里写的按钮名一致。xanadu 是 ASCII 不受影响；若改的是其它按钮名，素材文件名也要跟着改成对应的日语名，否则找不到图。
+8. 词典内部页 xanadu_index.csv / xanadu_word.csv 的坐标是固定 1280×720 布局，与标题菜单无关，可整份使用附录版；但同样要按基线编码转成 cp932 或保持 UTF-16LE。
+9. 再次强调：只写用户目录里真实存在的场景/文件引用；本词典不依赖 soundmode2/bgm2 等附加补丁，附录里的相关跳转一律不要照抄。完整规则见上面「最高优先级：只写用户目录里真实存在的场景/文件引用」一节。
+
+一句话：**数据（词条 TXT）可以整份换，UI 只做增量追加并跟随用户基线的编码与坐标；任何指向用户目录里不存在文件的跳转都不要写**。如果你拿不准用户基线是哪一版：能读到明文就报给用户确认；只有 xp3、读不到内部，就按上面「无源码且只有 xp3」的回退规则处理，不要假装探测。
+
+【仅 krz 移植版才看：英文键名还原对照表】
+若探测到的基线 title.csv 里出现 hachime／tsuduki／setting／owari／Scene／background 这类英文键名，说明用户用的是 krz 移植版——这些英文名是移植到 krz 时临时改的，不是原名。此时才按对照表还原：hachime=はじめ、tsuduki=つづき、setting=設定、owari=終了、Scene=シーン、background=背景(デフォルト)。非 krz 用户不要套用这段。
+
+【步骤 0：先检测目标目录，发现已有非官方补丁要先问用户】
+找到游戏根目录（放可执行程序 exe 的那层）。先按上面「无源码且只有 xp3」里的白名单检查根目录第一层文件名（只看名字，大小写严格一致），自动判定是否原正版；再检查里面是否已经存在 patch2.xp3、patch3.xp3、patch4.xp3…… 这类编号从 2 开始的**非官方补丁包**。只检测 patchN.xp3（N≥2），不要把官方的 patch.xp3 和 data.xp3 算进来。
+一旦发现任何一个非官方补丁包，先停下来，明确提示用户："检测到目标目录已有非官方补丁 patchN.xp3，继续生成新补丁可能与它冲突或被覆盖，是否继续？"必须等用户明确回答"继续"才能往下走；用户说"不"就立即停止，什么也不改。
+没有发现则直接进入步骤 1。
+若 patchN.xp3 是用户上一版词典补丁：不要直接覆盖。先备份旧包；推荐保留旧包并顺延到下一个连续编号（如 patch2.xp3 → patch3.xp3，新包需包含完整词典文件，回退时删除新包即可）；若用户明确要求覆盖同名，必须先备份再替换。未知来源的补丁一律顺延，不能跳号。
+注意：这里只能看到 .xp3 文件名，无法知道 xp3 内部有什么文件；不要声称从 xp3 里探测到了 soundmode2.ks / title.csv 等，xp3 内部情况一律按上面「无源码且只有 xp3」的规则处理。
+
+【步骤 1：建立工作目录，完整复制源码进去】
+新建名为 patch2 的文件夹（若 patch2 已占用则顺延 patch3，依此类推，编号必须连续）。
+把本页「附录：完整源码」里的 15 个文件**完整复制**到这个新文件夹里，平铺，不建子目录。这一步不需要用户提供源码——附录就是完整源码，照抄即可。!xanadu.csv 不要复制任何现存版本，它在下一步由当前网页词条动态生成。
+确认游戏根目录里已有官方 patch.xp3 —— 这是新包从 2 开始编号的原因。
+
+【步骤 2：把 HTML 词条页转成游戏 TXT】
+只处理这两类文件：
+  html/entry1/*.html
+  html/entry2/*.html
+绝对不要转换：index.html、story.html、gallery.html、cat/ 下的分类页、story1/ 下的剧本页、gallery/ 下的图集页、assets/ 下的资源。这些都不是词条页，转进去会让词典索引混入垃圾条目。
+
+每条词条转成一个 TXT，规则如下：
+  - 文件名：三位序号 + "_x_" + 词条名 + ".txt"，例如 015_x_翠玉碑.txt。序号按词条页文件名开头的三位数字，从 001 递增。
+  - 词条名取页面 &lt;h1&gt; 的文字。词条名里的 \ / : * ? " &lt; &gt; | [ ] { } ( ) 和空格全部删掉。
+  - 正文只取 &lt;article class="entry"&gt; 里、&lt;p class="cite-h"&gt;引用出处&lt;/p&gt; 之前的那几个普通 &lt;p&gt; 段。
+  - 忽略面包屑 &lt;p class="crumb"&gt;、分类行 &lt;p class="catline"&gt;、标题 &lt;h1&gt;、以及整个引用出处块 &lt;div class="cite-g"&gt;。
+  - 注音 &lt;ruby&gt;汉字&lt;rt&gt;假名&lt;/rt&gt;&lt;/ruby&gt; 写成 [汉字|假名]。注意分隔符是竖线 | ，不是逗号。词典页会把 RubySplitNormal 覆盖成竖线，用逗号会导致整段文字被丢弃。
+  - 出处行 &lt;p class="src"&gt; 去掉链接标签后，写成一行：（出处：……）
+  - 段落之间空一行，结尾留一个换行。
+  - HTML 实体（如 &amp;amp;）要还原成实际字符；&lt;br&gt; 按段内换行处理；链接、强调等内联标签只保留文字，不把标签写进 TXT。
+  - 缺 &lt;p class="src"&gt; 时不要编造出处，可省略该行并报告；缺分类、空正文、词条重名，或文件名清理后为空/含 Windows 非法字符时，立即停下让用户确认。
+  - 每个 TXT 默认写成 UTF-16LE + BOM；若走 KRZ 兜底则 TXT 用 UTF-8；若走 SJIS 应急则 TXT 一起转 shift_jis。条目示例见本页「HTML → TXT 转换」一节的完整脚本。
+
+同时生成索引表 !xanadu.csv（不要照抄任何现有索引表、也不要用网页上显示的旧索引截图，全部按当前词条重新生成）：
+  - 三列：词条名 / 分类 / 对应的 TXT 文件名。一行对应一个刚生成的 TXT，顺序与 TXT 一致。
+  - 分类取词条页 &lt;p class="catline"&gt; 里的 &lt;span class="cat"&gt; 文字。
+  - 行数必须等于本次生成的 TXT 数量；网页新增词条后，行数随之增加，不要用固定行数。
+  - CSV 默认写 UTF-16LE + BOM（与附录汉化版一致），CRLF 换行；若走 KRZ 兜底则 !xanadu.csv 与其他 *.csv 一起用 GB2312；只有用户明确走 SJIS 正版应急时才改成 shift_jis 无 BOM，且词条 TXT 一起转，几套编码不要混用。
+  - 前三列一律不要加前导 Tab。加了 Tab 会让引擎读到制表符，索引全空、右侧正文空白。
+  - 词条名 / TXT 文件名含逗号或双引号时，CSV 字段用双引号包裹，内部双引号写成两个双引号（""）；三列都按标准 CSV 转义。
+  - 转换结束必须对账并报告：网页词条数 = 生成的 TXT 数 = !xanadu.csv 数据行数；不一致立即停下并列出差异。抽样打开 3 个 TXT（含一条带注音、一条带出处）确认无残留标签或乱码。
+
+【步骤 3：核对脚本文件】
+确认步骤 1 复制进来的 15 个文件都在文件夹根目录、文件名无误：
+  encyclopedia.tjs、lass_xanadu.tjs、custom.tjs、default.tjs、Storages.tjs、MyHistoryLayer.tjs、
+  custom.ks、title.ks、xanadu.ks、title.csv、title.func、
+  xanadu_index.csv、xanadu_index.func、xanadu_word.csv、xanadu_word.func
+这些文件附录版是 UTF-16LE + BOM；默认方案直接复制，不要重新编码。若走 KRZ 兜底，则按「KRZ 兜底编码分支」把文本 / TJS / KS 转 UTF-8、*.csv 与 *.func 转 GB2312，不要原样复制。
+!xanadu.csv 是步骤 2 新生成的，不在这 15 个复制文件里，但同样要平铺放在根目录。
+本模式全程只在新建的空文件夹里操作，不改动游戏目录和任何已有补丁（这就是安全性保证）。
+
+【步骤 3.5：补齐 UI 图片，缺图会直接报错】
+CSV 里 file, 行的第 3 列是图片资源名，引擎会找同名 .png。缺任何一张，词典界面都会报错。本页不提供图片，也不需要用户上传，按规则处理：
+  - 原版按钮（はじめ／つづき／設定／終了／シーン／cg／bgm／背景等）的图片游戏里已有，绝对不要生成同名占位图，否则会盖掉原版美术。
+  - 只为词典专用的新资源补图：以 title@xanadu%、sysmenu@xanadu%、xanadu_index@、xanadu_word@ 开头的，以及 xanadu_new.png 与 sysmenu@xanadu%button;off/over.png（系统菜单里的词典入口，CSV 里没有引用，脚本已内置尺寸）。
+  - 尺寸从 CSV 的 file, 行第 6、7 列取（w、h，即 x、y 后面的两列），同一图多个状态取最大值；;index;nosave / ;caption;nosave / ;view;nosave 是修饰要剥掉，;normal/;over/;on/;region 要保留在文件名里。
+  - 运行本页「UI 图片」一节的 make_ui_placeholders.py，它会自动算出尺寸、只给缺失的词典专用图生成占位 PNG（纯标准库，无需 Pillow）。
+  - 若你改了按钮键名（krz 移植版），file, 行的资源名也要改，并为新名字生成占位图，尺寸沿用改名前那张。
+  - 先把图补齐再封包，不要用「缺图也能跑」的假设。
+
+【步骤 4：逐项校验】
+  - 默认 UTF-16LE 方案：抽查任意 3 个 TXT，以及 3 个 tjs/ks/csv/func，文件头两个字节必须是 FF FE。
+  - KRZ 兜底方案：TXT/TJS/KS 按 UTF-8 解码通过，CSV 与 func 按 GB2312 解码通过，未混入 UTF-16LE/SJIS。
+  - SJIS 应急：严格 shift_jis 解码通过、文件名零越界、字节往返一致。
+  - 词条 TXT 数量 = 网页词条数量 = !xanadu.csv 数据行数，不多不少。
+  - !xanadu.csv 里每一行都能对上一个真实存在的 TXT 文件；前三列无前导 Tab。
+  - 所有 file, 行引用的图片都能在 data/ 或补丁里找到同名 PNG，一个都不能少。
+  - patch2 文件夹里没有任何子文件夹、没有 0 字节文件；不含 soundmode2/bgm2 等不属于本词典的引用。
+
+【步骤 5：用 GARBro 封包 patchN.xp3 —— 完成后必须把下面这段原样发给用户】
+文件全部准备好后，不要尝试打开、点击或代替用户操作 GARBro 图形界面，也不要声称已经封包完成。封包必须由用户本人手动操作。请在最终回复的对话框里把下面这段完整、逐条发给用户，让他自己照着打包；如果他还没有 GARBro，把官方下载页一并发给他：https://github.com/morkt/GARbro/releases/latest
+────────────────────────────
+请使用 GARBro 进行封包 patchN.xp3（需要你本人手动操作；AI 无法精确打开和点击 GARBro）
+官方下载：https://github.com/morkt/GARbro/releases/latest
+操作步骤：
+1. 先双击进入 patchN 文件夹内部（不要停在上一级、更不要选中文件夹本身），在文件夹里按 Ctrl+A 全选全部文件，右键 →「创建压缩文件」。若弹出「xx 文件已打开，无法执行」，说明该文件正被 GARBro 预览占用——点击 GARBro 最上方的「…」，让它不再显示任何文件，然后重试即可。
+2. 模式选择：
+   - 压缩文件格式：XP3
+3. 压缩选项：
+   - 版本：2
+   - 压缩目录：勾选
+   - 压缩内容：不勾选
+   - 保持目录结构：勾选
+   - 加密方式：没有加密
+4. 产物命名为 patch2.xp3（若已占用则顺延 patch3.xp3、patch4.xp3……，编号连续不跳号；若确认已有 patch2.xp3 是旧词典补丁，先备份，推荐保留旧包顺延 patch3，或备份后覆盖同名；未知补丁一律顺延），放到游戏根目录，和官方 patch.xp3 同一层。
+5. 打包后自检：用 GARBro 重新打开生成的 patchN.xp3，确认能列出全部文件、文件数与 patchN 文件夹一致、包内没有子文件夹、没有 0 字节文件；若启动失败，把游戏报错 / error.log 截图发给 AI。
+注意：补丁文件夹本身不要打进包里，包内文件必须平铺在根目录。
+────────────────────────────
+
+【步骤 6：验收】
+启动游戏，确认：标题菜单出现「用语词典」入口；点进去能看到十二个分类页签；任取三条词条能点开并读到正文；注音正常显示而非整段消失；中文不是豆腐块；界面图片全部加载，原版按钮美术没有被占位图盖掉；长词条/歌词页能正常换行与滚动。按当前环境（原正版 7 按钮 / 汉化版 9 按钮 / KRZ / 只有 xp3 默认回退）至少验证用户实际环境。
+任何一项失败：先看游戏报错 / error.log 并保留截图，再查补丁编号是否跳号、编码是否匹配（KRZ 兜底为文本 UTF-8、CSV/func GB2312）、CSV 前导 Tab、缺图与不存在的跳转。不要反复重打包覆盖原文件；回滚时删除或移走新 patchN.xp3，保持编号连续。
+
+【Kirikiri 补丁机制（为什么必须从 2 开始）】
+引擎启动时会按 patch.xp3、patch2.xp3、patch3.xp3、patch4.xp3…… 的数字顺序从小到大搜索，数字越大的补丁包里同名文件优先级越高。
+关键限制：搜索是按顺序连续进行的，一旦某个编号不存在就停止。所以如果只有 patch.xp3 和 patch3.xp3，patch3 不会被读取。原游戏已有 patch.xp3，因此新包必须是 patch2.xp3。
+
+【最终回复必须包含：封包交由用户本人手动操作】
+完成文件准备与校验后，最终对话框里不要写成「我已封包」「已生成 xp3」。必须明确告诉用户：「封包需要你本人手动操作；我无法精确打开并点击 GARBro。」然后把【步骤 5】中分隔线内的整段（含官方下载链接和全部操作步骤）原样复制到最终回复里，让用户照着做。</pre>
+</div>
+
+<h2 class="ap-h2" id="mode-b">② 有源码的用户</h2>
+<p class="ap-p">适用：已有游戏源码或解包目录，只想把本次网页更新同步进去。这段提示词只给<b>补丁级别的代码嵌入</b>，不重复完整源码，改动范围最小。</p>
+<div class="ap-prompt">
+  <div class="bar"><b>提示词 B · 有源码用户</b><span>点右侧按钮复制整段</span><button type="button" class="cp" data-copy="prompt">复制提示词</button></div>
+  <pre class="prompt">你是 Kirikiri2 游戏补丁开发助手。用户已经拥有《少女神域∽少女天獄》的源码或已解包目录，请只做补丁级别的嵌入，不要重构、不要改游戏本体逻辑。
+
+【引擎判定（可选但优先）：读取游戏 exe 的文件说明】
+若游戏根目录有《少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe》，可只读它的 FileDescription：`TVP(KIRIKIRI) 2 core / Scripting Platform for Win32` = KR2，`TVP(KIRIKIRI) Z core / Scripting Platform for Win32` = KRZ（`)` 后有空格，匹配 `TVP(KIRIKIRI) 2 core` / `TVP(KIRIKIRI) Z core` 即可）。PowerShell：`(Get-Item -LiteralPath '&lt;游戏exe完整路径&gt;').VersionInfo.FileDescription`；读不到就请用户看 exe 属性 → 详细信息 →「文件说明」；AI 不能执行命令时不要假装读过。
+
+【前置：建议先安装 kirikiri skill（可选，但必须先询问用户，不要跳过）】
+正式动手前，先在对话框里问用户一句，等回答后再继续：
+  "Kirikiri 的 TJS 和 JS/TS 是完全不同的语言。没有专门的 kirikiri skill 时，AI 很容易把 .tjs 当成 JavaScript/TypeScript 来写（let/const、箭头函数、import、模板字符串等），或在 patch 编号、编码、坐标上出错。建议先下载并安装 kirikiri skill：https://skillhub.cn/skills/user_6820dc43/kirikiri-skill 。是否现在前往下载安装？还是不安装、直接继续？"
+- 用户选择"去下载/安装"：把链接再发一次，等用户装好再继续；之后所有 TJS/KS 写法与补丁机制判定，都以该 skill 的资料为准。
+- 用户选择"不下载/直接继续"：尊重选择，不要反复劝说，继续下面的步骤。但风险会提高，因此必须改用更保守的口径：
+  1) 所有 .tjs/.ks/.func 一律以当前基线文件为准，只做增量追加，不凭记忆重写；
+  2) 绝不套用 JS/TS 的写法（let/const、箭头函数 =&gt;、import/export、模板字符串、=== 等）；需要新代码时只照基线里已有的写法套，不自己发明语法；
+  3) 每一步改动先逐条报给用户确认，再写入文件；
+  4) 涉及 patch 编号、编码、坐标时一律按本页规则复核，不凭经验推断。
+
+【目标】
+把现有词典网页的更新同步进游戏内词典，产出 patch2.xp3（若已存在且不是旧词典补丁则顺延 patch3.xp3，禁止跳号；若确认是旧词典补丁，先备份，再覆盖同名或顺延 patch3，推荐顺延）。
+
+【强制约定】
+1. 编码 UTF-16LE + BOM（FF FE）。这是默认汉化版；SJIS / cp932 正版包会因缺中文字形而显示豆腐块，不要主动生成。
+   只有用户明确说自己只有 DMM DL 正版、且坚持要 SJIS 包时，才按本页「SJIS 正版应急」一节处理：用严格 shift_jis
+   判定，把非 SJIS 的字换成 SJIS 词典里已有的字，并参考「正版词条翻译说明」词条与收起的转换报告。
+   KRZ 兜底：若 exe 文件说明为 TVP(KIRIKIRI) Z core / Scripting Platform for Win32（KRZ）且需要兜底编码，文本 / TJS / KS / TXT 用 UTF-8，*.csv 与 *.func 用 GB2312；不要与 UTF-16LE / SJIS 混用，详见下面「KRZ 兜底编码分支」。
+2. 补丁包内文件平铺，不建子目录。
+3. 不修改原 patch.xp3、data.xp3，也不改 game 目录以外的东西；不要删除官方 *.xp3.sig。
+4. 二进制资源（PNG）原样复制。
+
+【最高优先级：只写用户目录里真实存在的场景/文件引用，绝不照抄补丁版跳转】
+**这不是 krz 专属规则。** krz 移植版用户默认已带完整补丁包；真正容易缺文件的是 KR2 原版或只装了汉化版的用户，所以这条对他们优先级最高。能读到明文目录时（有源码或已装明文补丁），动手前先列出用户游戏目录里实际存在的 .ks / .func / .csv 和 PNG（先看正版目录，再看已装补丁），你写进去的每一个 storage / target / sysjump 目标都必须能在用户目录里找到对应文件。只有 xp3 时你只能看到 .xp3 文件名、读不到内部，不要假装列出 xp3 里的文件；这时只写本补丁自身提供的文件和词典必需入口，soundmode2/bgm2 等其它补丁目标一律不写。
+本页附录的 title.ks / custom.ks / title.func 是「汉化版 + 其他补丁」的完整版，里面带有指向附加功能的标签和跳转，例如 `*soundmode2`、`[sysjump from="title" to="soundmode2"]`、`func,bgm2`（第二套 BGM 鉴赏）。这些依赖 soundmode2.ks / soundmode2.csv / soundmode2.func 与对应 PNG。实测原正版目录里**只有 soundmode.ks，没有 soundmode2.ks**；完全没装非官方补丁的用户这些文件都不存在。把补丁版这些行照抄进去，按钮一点就跳到不存在的场景，直接报错。
+只追加本词典必需的那一个 xanadu 入口及其自带依赖（encyclopedia、lass_xanadu.tjs、!xanadu.csv、xanadu_index/word 等），附录里属于别的补丁的功能（soundmode2/bgm2 等）一律不要写进去——本词典不依赖它们。
+
+【条件分支：用户坚持要 SJIS 正版包时】
+默认仍按 UTF-16LE 做。仅在用户明确「只有 DMM DL 正版、必须要 SJIS」时执行：
+  - 判定用 Python 严格 shift_jis 编解码器（JIS X 0208），不要用 cp932——cp932 的 NEC/IBM 扩展区正版引擎不认。
+  - 非 SJIS 字替换顺序：人工词表 → 简体专用字的日文写法 → 繁简转换（繁体在 SJIS 内则保留，否则退回日文新字体）
+    → 日文原文一字不动。
+  - 先读 html/entry1/003_正版词条翻译说明.html 并按它工作：字形以中文读者读得通为先（後／機／裡／無／個）；
+    中文独有的词改日文或文言（彼女／汝／罷／麼）；作品固有名词保持日文原文（惺鳳館学園、十都川大学）；
+    原本就是日文的词（魔術・合議制）不改。局限如实告知：只及字形，不保证语义完全相当。
+  - 文件名也要落在 JIS X 0208 内并与 !xanadu.csv 引用逐字一致；0x8160 统一输出 U+301C。
+  - 展开本页「SJIS 正版应急」里收起的《patch_src_sjis转换报告》，复用其中的 568 种字符替换对照、
+    33 个文件名改写与标题按钮名还原表，不要自己现编。
+  - 自检：所有文本/脚本严格 shift_jis 解码通过、文件名零越界、字节往返一致。
+
+【KRZ 兜底编码分支：UTF-8 + CSV/func GB2312】
+仅当 exe 文件说明匹配 KRZ（TVP(KIRIKIRI) Z core / Scripting Platform for Win32），且默认 UTF-16LE 不适用、需要另一个兜底时启用：
+  - 文本 / TJS / KS / TXT 等正文文件用 UTF-8，不要带 UTF-16LE BOM；
+  - *.csv 与 *.func（title.csv、xanadu_index.csv、xanadu_word.csv、!xanadu.csv 与全部 .func）用 GB2312；
+  - 同一补丁内不要混用 UTF-16LE / SJIS / UTF-8；转换后分别按 UTF-8 与 GB2312 严格解码自检；
+  - 这是 KRZ 兜底方案，不是默认方案；不确定引擎时先读 exe 文件说明，不要猜。
+
+【步骤 0：先建安全基线 —— 绝不直接改原文件】
+这一步是本模式的重点。请先按顺序做完，再动任何文件内容：
+
+1. 检测明文补丁文件夹：在游戏根目录（或解包目录）里找 patch2、patch3、patch4、patch5、patch6…… 这样的**明文文件夹**（目录名就是 patch 加数字，里面是散开的文件，不是 xp3 压缩包）。把存在的按数字列出来。
+2. 检测同名文件：对下面「最小改动集」里要动的每一个文件，逐个到这些明文 patch 文件夹里查，看哪个文件夹里有同名文件。
+3. 取最大的 patch 包：每个文件都以**编号最大且包含该同名文件**的那个明文 patch 文件夹为基线来源。如果所有明文 patch 文件夹都没有这个文件，就以 data（解包目录）里的同名文件为来源。
+4. 复制进新的空文件夹：新建一个空的补丁文件夹（编号 = 现有最大编号 + 1；若原本没有明文 patch 文件夹则从 patch2 开始）。把上一步确定的每个文件，从它的基线来源**复制**到这个新文件夹里，平铺、不建子目录。
+5. 在新文件夹里操作：之后所有改写、覆盖、新增，都只在这个新文件夹里进行。原来的 patchN 文件夹、data 目录、patch.xp3、data.xp3 一律不改动、不删除。
+
+为什么这样做：编号越大的补丁里同名文件优先级越高，取最大的那个等于拿到"当前实际生效的版本"当基线；再复制到新文件夹操作，等于在副本上改，改错了删掉新文件夹重来即可，原游戏和原补丁始终完好。这就是代码安全性的保证。
+
+【补丁级别的最小改动集】
+只需覆盖/新增下列文件，其余一律不动：
+
+  A. 词典数据（新增或覆盖）
+     data/language/NNN_x_词条名.txt    —— 按网页词条页重新生成；默认 UTF-16LE + BOM（KRZ 兜底则 UTF-8；SJIS 应急则 shift_jis）
+     data/language/!xanadu.csv         —— 索引表，按当前网页词条动态生成，不要沿用旧版/附录里的现存索引。
+                                          默认 UTF-16LE + BOM + CRLF（KRZ 兜底则 GB2312；SJIS 应急则 shift_jis 无 BOM，与 TXT 保持一致）
+
+  B. 词典界面脚本（覆盖）
+     encyclopedia.tjs      —— 词典类与索引载入
+     lass_xanadu.tjs       —— 词典页表现与 PediaColorConfig
+     xanadu.ks             —— 词典画面入口
+     xanadu_index.csv / xanadu_index.func
+     xanadu_word.csv  / xanadu_word.func
+
+  C. 标题菜单与系统脚本（覆盖，仅在菜单入口缺失时）
+     title.csv / title.func / title.ks
+     custom.tjs / custom.ks / default.tjs
+     Storages.tjs / MyHistoryLayer.tjs
+
+上述界面/系统类文件的完整源码见本页「附录：完整源码」。!xanadu.csv 例外：它不提供现成源码，必须按当前词条生成，行数随词条增减，从旧补丁或旧索引复制都会让新词条检索不到。注意：不要直接改 data/ 或原 patchN/ 里的文件——只把内容写进步骤 0 新建的那个空文件夹，按原文件名覆盖刚复制进来的同名文件；本来就不存在的就新建。不要凭记忆重写源码。
+
+【UI 图片：缺一张就报错，本页不提供素材】
+CSV 的 file, 行第 3 列是图片资源名，引擎找同名 .png；缺失会直接报错。由于图片不会随本页提供，按下面处理：
+1. 先查 data/ 与所有已有 patchN/：图片已存在的直接复用，不要写进新补丁；绝对不要给原版按钮生成占位图覆盖原版美术。
+2. 只为词典专用新资源补图：title@xanadu%、sysmenu@xanadu%、xanadu_index@、xanadu_word@ 开头的，以及 xanadu_new.png（default.tjs 里的新标记）与 sysmenu@xanadu%button;off/over.png（系统菜单里的词典入口，CSV 没引用，脚本已内置尺寸）。这些名字原版没有，占位图不会覆盖任何东西。
+3. 尺寸从 CSV 的 file, 行第 6、7 列取（w、h，即 x、y 后面的两列），同一图多状态取最大值；;index;nosave / ;caption;nosave / ;view;nosave 是修饰要剥掉，;normal/;over/;on/;region 要保留在文件名里。
+4. 运行本页「UI 图片」一节的 make_ui_placeholders.py，自动算出尺寸、只给缺失的词典专用图生成占位 PNG（纯标准库）。
+5. 若改了按钮键名（krz 移植版），file, 行的资源名也要改，并为新名字生成占位图，尺寸沿用改名前那张。
+6. 封包前逐项确认所有 file, 行引用的图片都能找到，一个都不能少。
+
+【UI 图片尺寸参照表 —— 生成/替换图片必须严格按此尺寸，图片不能被挤掉】
+下面列出本补丁用到的每一张 UI 图片的实际像素尺寸（宽 x 高）。当你需要生成占位图、替换美术或重画任何 UI 时，必须让成品尺寸与本表逐像素一致：尺寸的用途是让 Kirikiri 按 CSV 里的坐标原样摆放，图片偏大会被裁切/挤出、偏小会留白错位，所以「图片不合适」时宁可保持正确尺寸只换内容，也绝不要改动像素大小；图片上要放文字也要按这个尺寸排版，不要放大画布。
+sysmenu@xanadu%button;off.png                          132 x 115  
+sysmenu@xanadu%button;over.png                         125 x 113  
+title@bgm2%button;normal.png                           442 x 64   
+title@xanadu%button;normal.png                         442 x 64   
+title@xanadu%button;over.png                           494 x 131  
+xanadu_index@base%base.png                            1280 x 720  
+xanadu_index@index__a%button;normal.png                127 x 55   
+xanadu_index@index__a%button;on.png                    147 x 43   
+xanadu_index@index__a%button;over.png                  122 x 43   
+xanadu_index@index__back%button;normal.png             151 x 55   
+xanadu_index@index__back%button;over.png               146 x 43   
+xanadu_index@index__en%button;normal.png               127 x 55   
+xanadu_index@index__en%button;on.png                   147 x 43   
+xanadu_index@index__en%button;over.png                 122 x 43   
+xanadu_index@index__ha%button;normal.png               127 x 55   
+xanadu_index@index__ha%button;on.png                   148 x 43   
+xanadu_index@index__ha%button;over.png                 122 x 43   
+xanadu_index@index__ka%button;normal.png               127 x 55   
+xanadu_index@index__ka%button;on.png                   148 x 43   
+xanadu_index@index__ka%button;over.png                 122 x 43   
+xanadu_index@index__ma%button;normal.png               127 x 55   
+xanadu_index@index__ma%button;on.png                   147 x 43   
+xanadu_index@index__ma%button;over.png                 122 x 43   
+xanadu_index@index__na%button;normal.png               127 x 55   
+xanadu_index@index__na%button;on.png                   147 x 43   
+xanadu_index@index__na%button;over.png                 122 x 43   
+xanadu_index@index__num%button;normal.png              127 x 55   
+xanadu_index@index__num%button;on.png                  147 x 43   
+xanadu_index@index__num%button;over.png                122 x 43   
+xanadu_index@index__ra%button;normal.png               127 x 55   
+xanadu_index@index__ra%button;on.png                   147 x 43   
+xanadu_index@index__ra%button;over.png                 122 x 43   
+xanadu_index@index__sa%button;normal.png               127 x 55   
+xanadu_index@index__sa%button;on.png                   147 x 43   
+xanadu_index@index__sa%button;over.png                 122 x 43   
+xanadu_index@index__ta%button;normal.png               127 x 55   
+xanadu_index@index__ta%button;on.png                   147 x 43   
+xanadu_index@index__ta%button;over.png                 122 x 43   
+xanadu_index@index__wa%button;normal.png               127 x 55   
+xanadu_index@index__wa%button;on.png                   147 x 43   
+xanadu_index@index__wa%button;over.png                 122 x 43   
+xanadu_index@index__ya%button;normal.png               127 x 55   
+xanadu_index@index__ya%button;on.png                   147 x 43   
+xanadu_index@index__ya%button;over.png                 122 x 43   
+xanadu_index@next%button;normal.png                     47 x 41   
+xanadu_index@next%button;over.png                       53 x 47   
+xanadu_index@prev%button;normal.png                     47 x 41   
+xanadu_index@prev%button;over.png                       53 x 47   
+xanadu_index@slider%slider;normal.png                   28 x 29   
+xanadu_index@slider%slider;over.png                     28 x 29   
+xanadu_index@slider%slider;region.png                   24 x 441  
+xanadu_new.png                                          64 x 32   
+xanadu_word@base%base.png                             1280 x 720  
+xanadu_word@down%button;normal.png                      47 x 41   
+xanadu_word@down%button;over.png                        53 x 47   
+xanadu_word@index%button;normal.png                    143 x 31   
+xanadu_word@index%button;over.png                      148 x 37   
+xanadu_word@knob%button;normal.png                      28 x 29   
+xanadu_word@knob%button;over.png                        28 x 29   
+xanadu_word@knob%button;region.png                      24 x 393  
+xanadu_word@knobregion%button.png                       24 x 393  
+xanadu_word@return%button;normal.png                   143 x 31   
+xanadu_word@return%button;over.png                     148 x 37   
+xanadu_word@up%button;normal.png                        47 x 41   
+xanadu_word@up%button;over.png                          53 x 47   
+说明：本表由当前补丁里的 PNG 实际尺寸生成。若用户基线是别的版本（krz 移植版、原正版），尺寸可能不同——以用户实际生效的 PNG 为准，先探测再生成，不要照抄本表。
+
+【UI 与坐标：照抄补丁版坐标会突兀，必须自适应】
+附录的 title.csv / title.func / xanadu_index.csv 坐标是按「已装汉化版（9 按钮、间距 70、最大 y=614、UTF-16LE）」做的。用户若用原正版（cp932/Shift-JIS 编码、7 按钮、间距 80、最大 y=534）或别的补丁，整份覆盖会导致按钮掉出背景、间距突兀、菜单错位。规则：
+
+1. 步骤 0 已经从最大编号补丁（或 data）取到了同名基线文件，就在**这份基线**上改，不要用附录版整份覆盖。
+2. 读出基线的编码、按钮数量、坐标和 y 间距。title.csv / title.func 只做增量追加：保留用户原有全部按钮，仅追加 xanadu 入口（func 里 target 指向 *xanadu、recthit,false）。bgm2 属于别的补丁，非本词典必需，追加前先问用户。
+3. 新按钮坐标按基线推算：新 y = 最后一个按钮 y + 基线间距，x/宽/高沿用基线。原正版基线 y=534、间距 80 → 词典按钮放 y=614。是否超出背景按**可见内容底部 = y + 图内偏移 y + 图高**判断（按钮框高 131，但 normal 图内偏移 y=31、图高 64，即 y+95），不是按钮框高 131；原版 y=614 可见底部 709，仍在 720 内。汉化版本身已含 xanadu（y=614），无需追加。超出就压缩间距并报告用户。
+4. 编码跟随基线：原正版基线是 cp932（Shift-JIS，无 BOM），用 cp932 解码后按钮名就是正确的日语「はじめ／つづき／設定／終了／シーン」，继续用 cp932 并沿用这些日语键名。若按错编码（如 GB18030）看到「偼偠傔」这类乱码假名，那是解码错误不是文件真那样写，别照乱码写回去。
+5. 按钮名默认直接用日语本名：はじめ／つづき／設定／終了／シーン，背景 base 用「背景(デフォルト)」，xanadu 与 bgm2 保持 ASCII 不变。绝大多数用户照这条做即可，不需要做英文→日语的转换，也不要去改用户原有的键名。
+6. 按钮素材 PNG 的文件名里的按钮名要和 title.csv 里写的一致；xanadu 是 ASCII 不受影响，若改的是其它按钮名则素材文件名也要改成对应日语名，否则找不到图。
+7. xanadu_index.csv / xanadu_word.csv 是词典内部固定 1280×720 布局，与标题菜单无关，可整份用附录版，但仍要按基线编码转 cp932 或保持 UTF-16LE。
+8. 再次强调：只写用户目录里真实存在的场景/文件引用；本词典不依赖 soundmode2/bgm2 等附加补丁，附录里的相关跳转一律不要照抄。完整规则见上面「最高优先级：只写用户目录里真实存在的场景/文件引用」一节。
+
+一句话：**词条 TXT 整份换，UI 只在基线上增量追加并跟随其编码与坐标；任何指向用户目录里不存在文件的跳转都不要写**。基线版本拿不准时，先把探测到的编码/按钮数/间距/已有文件清单报给用户确认。
+
+【仅 krz 移植版才看：英文键名还原对照表】
+若基线 title.csv 里出现 hachime／tsuduki／setting／owari／Scene／background 这类英文键名，说明用户用的是 krz 移植版——这些英文名是移植到 krz 时临时改的，不是原名。此时才按对照表还原：hachime=はじめ、tsuduki=つづき、setting=設定、owari=終了、Scene=シーン、background=背景(デフォルト)。非 krz 用户不要套用这段。
+
+【HTML → TXT 的嵌入口径】
+只转换 html/entry1/*.html 与 html/entry2/*.html；index.html、story.html、gallery.html、
+cat/、story1/、gallery/、assets/ 全部跳过。
+正文取 &lt;article class="entry"&gt; 内 &lt;p class="cite-h"&gt; 之前的普通 &lt;p&gt; 段，ruby 写成 [汉字|假名]（竖线，不是逗号），
+出处 &lt;p class="src"&gt; 写成（出处：……），段间空行；默认 UTF-16LE + BOM（KRZ 兜底则 TXT 用 UTF-8；SJIS 应急则 shift_jis）。
+HTML 实体要还原成实际字符；&lt;br&gt; 按段内换行处理；链接/强调等内联标签只保留文字；缺 &lt;p class="src"&gt; 不要编造出处；缺分类、空正文、词条重名或文件名清理后为空/含 Windows 非法字符时停下确认。
+!xanadu.csv 三列（词条名 / 分类 / TXT 文件名），默认 UTF-16LE + BOM + CRLF（KRZ 兜底则 GB2312；SJIS 应急则 shift_jis 无 BOM），前导 Tab 一律不许有；词条名或文件名含逗号/双引号时按标准 CSV 引号转义（内部双引号写成两个双引号）；每行对应一个本次生成的 TXT，行数随词条数量变化，禁止照抄旧索引或固定行数。
+转换完成必须对账：网页词条数 = 生成的 TXT 数 = !xanadu.csv 数据行数，不一致立即停下并列出差异；抽样 3 个 TXT（含带注音、带出处）确认无残留标签或乱码。完整可复制脚本见本页「HTML → TXT 转换」一节，它会扫描当前 entry1/entry2 自动生成索引。
+
+【封包：用 GARBro，完成后必须把下面这段原样发给用户】
+文件全部准备好后，不要尝试打开、点击或代替用户操作 GARBro 图形界面，也不要声称已经封包完成。封包必须由用户本人手动操作。请在最终回复的对话框里把下面这段完整、逐条发给用户，让他自己照着打包；如果他还没有 GARBro，把官方下载页一并发给他：https://github.com/morkt/GARbro/releases/latest
+────────────────────────────
+请使用 GARBro 进行封包 patchN.xp3（需要你本人手动操作；AI 无法精确打开和点击 GARBro）
+官方下载：https://github.com/morkt/GARbro/releases/latest
+操作步骤：
+1. 先双击进入步骤 0 建好的新文件夹内部（不要停在上一级、更不要选中文件夹本身），在文件夹里按 Ctrl+A 全选全部文件，右键 →「创建压缩文件」。若弹出「xx 文件已打开，无法执行」，说明该文件正被 GARBro 预览占用——点击 GARBro 最上方的「…」，让它不再显示任何文件，然后重试即可。
+2. 模式选择：
+   - 压缩文件格式：XP3
+3. 压缩选项：
+   - 版本：2
+   - 压缩目录：勾选
+   - 压缩内容：不勾选
+   - 保持目录结构：勾选
+   - 加密方式：没有加密
+4. 产物命名为对应编号的 xp3（原游戏已有 patch.xp3，所以从 patch2.xp3 开始；新文件夹编号 = 现有最大编号 + 1，中间不得跳号，否则引擎会在断点处停止搜索、后续补丁全部不生效；若确认已有 patch2.xp3 是旧词典补丁，先备份，推荐保留旧包顺延 patch3，或备份后覆盖同名；未知补丁一律顺延），放到游戏根目录，和官方 patch.xp3 同一层。
+5. 打包后自检：用 GARBro 重新打开生成的 patchN.xp3，确认能列出全部文件、文件数与 patchN 文件夹一致、包内没有子文件夹、没有 0 字节文件；若启动失败，把游戏报错 / error.log 截图发给 AI。
+注意：文件夹本身不要打进包里，包内文件必须平铺在根目录。
+────────────────────────────
+
+【验收】
+标题菜单出现词典入口；十二个分类页签齐全；抽查三条词条正文可读；注音正常；中文非豆腐块；长词条/歌词页能正常换行与滚动；所有 UI 图片正常加载、原版按钮美术未被占位图覆盖；原 data/ 与所有原 patchN/ 的内容与操作前逐字节一致（确认只在副本上改过）。启动失败时先看游戏报错 / error.log 并保留截图；任何失败先查补丁编号、编码（默认 FF FE；KRZ 兜底文本 UTF-8、CSV/func GB2312）、CSV 前导 Tab、缺图与不存在的跳转，不要反复重打包覆盖原文件。
+
+【最终回复必须包含：封包交由用户本人手动操作】
+完成文件准备与校验后，最终对话框里不要写成「我已封包」「已生成 xp3」。必须明确告诉用户：「封包需要你本人手动操作；我无法精确打开并点击 GARBro。」然后把上面「封包」一节中分隔线内的整段（含官方下载链接和全部操作步骤）原样复制到最终回复里，让用户照着做。</pre>
+</div>
+
+<h2 class="ap-h2" id="convert">HTML → TXT 转换细则</h2>
+<p class="ap-p">这是两套提示词共用的底稿。真正要转的只有词条页，其余页面一律不转。</p>
+<table class="ap-table">
+  <tr><th>目录 / 文件</th><th>是否转换</th><th>原因</th></tr>
+  <tr><td>html/entry1/*.html</td><td>转</td><td>词条页（001–182）</td></tr>
+  <tr><td>html/entry2/*.html</td><td>转</td><td>词条页（183 起，歌词类）</td></tr>
+  <tr><td>index.html</td><td>不转</td><td>首页，非词条</td></tr>
+  <tr><td>story.html / gallery.html</td><td>不转</td><td>总目录页，非词条</td></tr>
+  <tr><td>cat/*.html</td><td>不转</td><td>分类说明页，非词条</td></tr>
+  <tr><td>story1/**/*.html</td><td>不转</td><td>剧本原文页，非词条</td></tr>
+  <tr><td>gallery/**/*.html</td><td>不转</td><td>图片资料页，非词条</td></tr>
+  <tr><td>assets/**</td><td>不转</td><td>样式与脚本资源</td></tr>
+</table>
+<p class="ap-p">下面是可直接运行的参考实现，用 Python 标准库写成，不需要额外安装依赖。它只扫描 entry1 / entry2，产物写进 patch2 文件夹。</p>
+<div class="ap-prompt">
+  <div class="bar"><b>html2txt_for_game.py</b><span>Python 3 · 标准库</span><button type="button" class="cp" data-copy="prompt">复制脚本</button></div>
+  <pre class="prompt"># -*- coding: utf-8 -*-
+"""
+把词典网页的词条页转成游戏内词典 TXT + !xanadu.csv
+
+用法：把本脚本放在「功能迁移」根目录运行（python html2txt_for_game.py）。
+只处理 html/entry1/ 与 html/entry2/ 下的 *.html，其余页面一律跳过。
+产物写入 patch2/ 文件夹（平铺，不建子目录）。
+
+注意：本脚本只生成词条 TXT 与 !xanadu.csv，不处理 title.csv / title.func 等 UI 文件。
+UI 坐标必须按用户实际基线增量追加，规则见页面「UI 与坐标系」一节，切勿整份覆盖。
+"""
+import os, re, glob, html as H
+from html.parser import HTMLParser
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(ROOT, "patch2")
+os.makedirs(OUT, exist_ok=True)
+
+INVALID = re.compile(r'[\\/:*?"&lt;&gt;|\[\]{}()\s\u3000]')
+
+
+class EntryParser(HTMLParser):
+    """取 &lt;article class="entry"&gt; 内的 h1 / cat / 正文段 / 出处段"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.depth = 0
+        self.in_article = False
+        self.buf = None
+        self.kind = None
+        self.name = ""
+        self.cat = ""
+        self.params = []
+        self.source = ""
+        self.skip_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "article" and "entry" in a.get("class", "").split():
+            self.in_article = True
+            self.depth = 1
+            return
+        if not self.in_article:
+            return
+        if self.skip_depth:
+            self.skip_depth += 1
+            return
+        if tag == "ruby":
+            self.buf = "["
+            return
+        if tag == "rt":
+            self.buf += "|"
+            return
+        cls = a.get("class", "").split()
+        if tag == "h1" and not self.name:
+            self.kind, self.buf = "name", ""
+        elif tag == "span" and "cat" in cls and not self.cat:
+            self.kind, self.buf = "cat", ""
+        elif tag == "p" and "src" in cls:
+            self.kind, self.buf = "src", ""
+        elif tag == "p" and "cite-h" in cls:
+            self.skip_depth = 1
+        elif tag == "div" and "cite-g" in cls:
+            self.skip_depth = 1
+        elif tag == "p" and not cls:
+            self.kind, self.buf = "body", ""
+
+    def handle_endtag(self, tag):
+        if not self.in_article:
+            return
+        if self.skip_depth:
+            self.skip_depth -= 1
+            return
+        if tag == "ruby":
+            if self.buf is not None:
+                self.buf += "]"
+            return
+        if tag == "rt":
+            return
+        if self.kind and self.buf is not None:
+            s = H.unescape(self.buf).strip()
+            if self.kind == "name":
+                self.name = s
+            elif self.kind == "cat":
+                self.cat = s
+            elif self.kind == "src":
+                self.source = s
+            elif self.kind == "body" and s:
+                self.params.append(s)
+            self.kind, self.buf = None, None
+        if tag == "article":
+            self.in_article = False
+
+    def handle_data(self, data):
+        if self.in_article and not self.skip_depth and self.buf is not None:
+            self.buf += data
+
+
+files = sorted(glob.glob(os.path.join(ROOT, "html", "entry1", "*.html")) +
+               glob.glob(os.path.join(ROOT, "html", "entry2", "*.html")))
+rows = []
+for i, p in enumerate(files, 1):
+    parser = EntryParser()
+    parser.feed(open(p, encoding="utf-8").read())
+    name = INVALID.sub("", parser.name)
+    if not name:
+        print("跳过（无 h1）:", p)
+        continue
+    seq = int(re.match(r"(\d+)", os.path.basename(p)).group(1))
+    parts = list(parser.params)
+    if parser.source:
+        parts.append(parser.source)
+    body = "\n\n".join(parts).replace("\r\n", "\n") + "\n"
+    fn = "%03d_x_%s.txt" % (seq, name)
+    open(os.path.join(OUT, fn), "wb").write(b"\xff\xfe" + body.encode("utf-16-le"))
+    rows.append((name, parser.cat or "杂学", fn))
+
+lines = ["# 単語\t\t\t\t読み(分類/ソート用)\t\t解説,,"]
+lines.append("#" + "-" * 96 + ",,")
+for name, cat, fn in rows:
+    lines.append('"%s","%s","%s"' % (name, cat, fn))
+# 默认 UTF-16LE + BOM（汉化版口径，与附录一致）。
+# 若用户基线是 cp932 正版，则改为：csv.encode("cp932")（无 BOM），并把上一步词条 TXT
+# 也改写成 cp932；两套不要混用。
+open(os.path.join(OUT, "!xanadu.csv"), "wb").write(
+    b"\xff\xfe" + ("\r\n".join(lines) + "\r\n").encode("utf-16-le"))
+print("完成：%d 条词条 → %s" % (len(rows), OUT))</pre>
+</div>
+<div class="ap-note">
+  词条 TXT 的正文结构：<code>日语原文</code> → 空行 → <code>中文翻译</code> → 空行 → <code>（出处：……）</code>。
+  注音写作 <code>[汉字|假名]</code>，分隔符必须是竖线。词典页把 <code>RubySplitNormal</code> 覆盖成 <code>|</code>，
+  若写成逗号，整段文字会被引擎丢弃——这条是最容易踩的坑。
+</div>
+<div class="ap-note"><b>边界情况与转换对账（写进提示词，AI 必须检查）：</b>
+<ul class="ap-list">
+  <li><b>HTML 实体与标签：</b><code>&amp;amp;</code> 等实体要还原成实际字符；<code>&lt;br&gt;</code> 按段落内换行处理；链接/强调等内联标签只保留文字，不把标签写进 TXT。</li>
+  <li><b>缺字段：</b>缺 <code>&lt;p class="src"&gt;</code> 时不要编造出处，可省略该行并报告；缺分类或空正文时停下让用户确认，不要生成空词条。</li>
+  <li><b>重名与非法字符：</b>词条名清理后如果重名，或清理后为空，要停下并报告冲突；文件名不能含 Windows 非法字符，序号必须唯一。</li>
+  <li><b>CSV 引号与逗号：</b>词条名 / TXT 文件名含逗号或双引号时，<code>!xanadu.csv</code> 用双引号包裹并把内部双引号写成两个双引号；三列无前导 Tab。</li>
+  <li><b>输出对账：</b>转换结束必须打印并核对三项：网页词条数、生成的 TXT 数、<code>!xanadu.csv</code> 数据行数；三者相等才算通过，并列出不匹配项。</li>
+  <li><b>抽样验证：</b>至少打开 3 个生成的 TXT（含一条带注音、一条带出处），确认没有残留 HTML 标签、标签文字或乱码。</li>
+</ul></div>
+
+<h2 class="ap-h2" id="images">UI 图片：没有素材也能跑起来</h2>
+<p class="ap-p">CSV 里每一行 <code>file,…</code> 的第 3 列是图片资源名，Kirikiri 会去找同名的 <code>.png</code>。<b>缺一张图，界面就会报错</b>。这些图片不随本页提供，也不需要上传到任何地方——按下面的规则处理即可。</p>
+<div class="ap-alert"><b>绝对不要给原版按钮生成占位图：</b>「はじめ／つづき／設定／終了／シーン／cg／bgm／背景」这些按钮的图片本来就在游戏里，生成同名占位图会被高编号补丁优先读到，反而把原版美术盖掉。占位图只用于词典新增的那一批资源。</div>
+<div class="ap-alert"><b>只写用户目录里真实存在的场景引用，否则一点就报错：</b>本页附录的 <code>title.ks</code> / <code>custom.ks</code> / <code>title.func</code> 是「汉化版 + 其他补丁」的完整版，里面带有指向附加功能的标签与跳转，例如 <code>*soundmode2</code>、<code>[sysjump from="title" to="soundmode2"]</code>、<code>func,bgm2</code>（第二套 BGM 鉴赏），它们依赖 <code>soundmode2.ks</code> / <code>.csv</code> / <code>.func</code> 和对应 PNG。实测<b>原正版目录里只有 soundmode.ks、没有 soundmode2.ks</b>；完全没装非官方补丁的用户这些文件都不存在。若把这些行照抄过去，按钮一点就跳转到不存在的场景、直接报错。动手前先看用户正版目录里实际有哪些 .ks/.func/.csv 和 PNG（再看已装补丁），你写进去的每一个 <code>storage</code> / <code>target</code> / <code>sysjump</code> 目标都必须找得到对应文件；只追加本词典必需的 xanadu 入口及其自带依赖，附录里属于别的补丁的功能（soundmode2 / bgm2 等）一律不要写进去。</div>
+<ul class="ap-list">
+  <li><b>先判断来源：</b>图片若在 <code>data/</code> 或任一已有 <code>patchN/</code> 里存在，直接复用，不写进新补丁。</li>
+  <li><b>只补词典专用的：</b>即以 <code>title@xanadu%</code>、<code>sysmenu@xanadu%</code>、<code>xanadu_index@</code>、<code>xanadu_word@</code> 开头的资源，加上 <code>xanadu_new.png</code>（default.tjs 里的新标记）和 <code>sysmenu@xanadu%button;off/over.png</code>（系统菜单里的词典入口，CSV 没引用，脚本已内置尺寸）。这些名字原版游戏里没有，生成占位图不会覆盖任何东西。</li>
+  <li><b>尺寸从 CSV 算：</b>取 <code>file,</code> 行的第 6、7 列（w、h，即 x、y 后面的两列）；同一张图有多个状态（normal/over/on/region/带 ;nosave 的裁切）时取最大值。例如 <code>xanadu_index@base%base.png</code> 要 1280×720，不能只按 830×507 的裁切行生成。</li>
+  <li><b>后缀要剥掉：</b><code>;index;nosave</code>、<code>;caption;nosave</code>、<code>;view;nosave</code> 是修饰，不是文件名；<code>;normal</code>、<code>;over</code>、<code>;on</code>、<code>;region</code> 则要保留在文件名里。</li>
+  <li><b>先补图再封包：</b>封包前逐项确认，所有 <code>file,</code> 行引用的图片都能在游戏或补丁里找到，一个都不能少。</li>
+  <li><b>想换美术随时换：</b>占位图只是保证能启动；之后把同名 PNG 放进补丁文件夹重新打包即可，不需要改任何代码。</li>
+  <li><b>尺寸不能改：</b>生成或替换图片时，成品像素必须与原图完全一致（见下方尺寸表）。图片内容不合适可以换，但尺寸一变，Kirikiri 按 CSV 坐标摆放时就会被裁切或挤出，导致界面错乱。图片上的文字也要按原尺寸排版，别放大画布。</li>
+</ul>
+<details class="code-box">
+<summary><span class="cb-name">全部 UI 图片尺寸表（宽 x 高像素）</span><span class="cb-meta">65 张 · 生成替换图时逐像素对齐</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制尺寸表</button></div>
+<pre class="cb-code"><code>sysmenu@xanadu%button;off.png                          132 x 115  
+sysmenu@xanadu%button;over.png                         125 x 113  
+title@bgm2%button;normal.png                           442 x 64   
+title@xanadu%button;normal.png                         442 x 64   
+title@xanadu%button;over.png                           494 x 131  
+xanadu_index@base%base.png                            1280 x 720  
+xanadu_index@index__a%button;normal.png                127 x 55   
+xanadu_index@index__a%button;on.png                    147 x 43   
+xanadu_index@index__a%button;over.png                  122 x 43   
+xanadu_index@index__back%button;normal.png             151 x 55   
+xanadu_index@index__back%button;over.png               146 x 43   
+xanadu_index@index__en%button;normal.png               127 x 55   
+xanadu_index@index__en%button;on.png                   147 x 43   
+xanadu_index@index__en%button;over.png                 122 x 43   
+xanadu_index@index__ha%button;normal.png               127 x 55   
+xanadu_index@index__ha%button;on.png                   148 x 43   
+xanadu_index@index__ha%button;over.png                 122 x 43   
+xanadu_index@index__ka%button;normal.png               127 x 55   
+xanadu_index@index__ka%button;on.png                   148 x 43   
+xanadu_index@index__ka%button;over.png                 122 x 43   
+xanadu_index@index__ma%button;normal.png               127 x 55   
+xanadu_index@index__ma%button;on.png                   147 x 43   
+xanadu_index@index__ma%button;over.png                 122 x 43   
+xanadu_index@index__na%button;normal.png               127 x 55   
+xanadu_index@index__na%button;on.png                   147 x 43   
+xanadu_index@index__na%button;over.png                 122 x 43   
+xanadu_index@index__num%button;normal.png              127 x 55   
+xanadu_index@index__num%button;on.png                  147 x 43   
+xanadu_index@index__num%button;over.png                122 x 43   
+xanadu_index@index__ra%button;normal.png               127 x 55   
+xanadu_index@index__ra%button;on.png                   147 x 43   
+xanadu_index@index__ra%button;over.png                 122 x 43   
+xanadu_index@index__sa%button;normal.png               127 x 55   
+xanadu_index@index__sa%button;on.png                   147 x 43   
+xanadu_index@index__sa%button;over.png                 122 x 43   
+xanadu_index@index__ta%button;normal.png               127 x 55   
+xanadu_index@index__ta%button;on.png                   147 x 43   
+xanadu_index@index__ta%button;over.png                 122 x 43   
+xanadu_index@index__wa%button;normal.png               127 x 55   
+xanadu_index@index__wa%button;on.png                   147 x 43   
+xanadu_index@index__wa%button;over.png                 122 x 43   
+xanadu_index@index__ya%button;normal.png               127 x 55   
+xanadu_index@index__ya%button;on.png                   147 x 43   
+xanadu_index@index__ya%button;over.png                 122 x 43   
+xanadu_index@next%button;normal.png                     47 x 41   
+xanadu_index@next%button;over.png                       53 x 47   
+xanadu_index@prev%button;normal.png                     47 x 41   
+xanadu_index@prev%button;over.png                       53 x 47   
+xanadu_index@slider%slider;normal.png                   28 x 29   
+xanadu_index@slider%slider;over.png                     28 x 29   
+xanadu_index@slider%slider;region.png                   24 x 441  
+xanadu_new.png                                          64 x 32   
+xanadu_word@base%base.png                             1280 x 720  
+xanadu_word@down%button;normal.png                      47 x 41   
+xanadu_word@down%button;over.png                        53 x 47   
+xanadu_word@index%button;normal.png                    143 x 31   
+xanadu_word@index%button;over.png                      148 x 37   
+xanadu_word@knob%button;normal.png                      28 x 29   
+xanadu_word@knob%button;over.png                        28 x 29   
+xanadu_word@knob%button;region.png                      24 x 393  
+xanadu_word@knobregion%button.png                       24 x 393  
+xanadu_word@return%button;normal.png                   143 x 31   
+xanadu_word@return%button;over.png                     148 x 37   
+xanadu_word@up%button;normal.png                        47 x 41   
+xanadu_word@up%button;over.png                          53 x 47   </code></pre>
+</details>
+<p class="ap-note">这张表由补丁内 PNG 的实际尺寸生成，供 AI 生成正确大小的 UI 作参照；若用户基线是别的版本（krz 移植版、原正版），尺寸可能不同，以用户实际生效的 PNG 为准。</p>
+<p class="ap-p">下面的脚本会从补丁文件夹里的 CSV 自动算出需要的尺寸，只为缺失的词典专用图片生成占位 PNG。纯标准库，不需要 Pillow。</p>
+<div class="ap-prompt">
+  <div class="bar"><b>make_ui_placeholders.py</b><span>Python 3 · 标准库</span><button type="button" class="cp" data-copy="prompt">复制脚本</button></div>
+  <pre class="prompt"># make_ui_placeholders.py —— 只给缺失的词典专用 UI 图片生成占位 PNG
+# 用法：python make_ui_placeholders.py patch2
+# 只处理词典新增的图片，绝不给原版按钮（はじめ/つづき/…）生成占位图，
+# 否则会用占位图盖掉游戏里原本的艺术图。纯标准库，不需要 Pillow。
+import os, sys, struct, zlib
+
+PATCH = sys.argv[1] if len(sys.argv) &gt; 1 else "patch2"
+PREFIX = ("title@xanadu%", "sysmenu@xanadu%", "xanadu_index@", "xanadu_word@")
+EXTRA = {
+    "xanadu_new": (64, 32),                       # default.tjs 里的新标记图
+    "sysmenu@xanadu%button;off": (132, 115),      # 系统菜单里的词典入口
+    "sysmenu@xanadu%button;over": (125, 113),
+}
+
+
+def read_text(p):
+    b = open(p, "rb").read()
+    if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return b.decode("utf-16")
+    if b[:3] == b"\xef\xbb\xbf":
+        return b.decode("utf-8-sig")
+    return b.decode("utf-8", errors="replace")
+
+
+def storage_name(name):
+    # ;index / ;caption / ;view 与 ;nosave 是修饰，不是文件名的一部分
+    if ";nosave" in name:
+        name = name.split(";nosave")[0]
+        for tag in (";index", ";caption", ";view"):
+            if name.endswith(tag):
+                name = name[:-len(tag)]
+    return name
+
+
+def chunk(tag, data):
+    return (struct.pack("&gt;I", len(data)) + tag + data
+            + struct.pack("&gt;I", zlib.crc32(tag + data) &amp; 0xffffffff))
+
+
+def make_png(path, w, h):
+    # 深灰底 + 浅蓝边框 + 斜纹，仅保证能加载；之后可直接用同名美术图替换
+    raw = bytearray()
+    for y in range(h):
+        raw.append(0)
+        for x in range(w):
+            if x &lt; 2 or y &lt; 2 or x &gt;= w - 2 or y &gt;= h - 2:
+                r, g, b = 90, 150, 200
+            elif ((x + y) // 12) % 2 == 0:
+                r, g, b = 45, 48, 56
+            else:
+                r, g, b = 32, 34, 40
+            raw += bytes((r, g, b))
+    ihdr = struct.pack("&gt;IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", ihdr))
+        f.write(chunk(b"IDAT", zlib.compress(bytes(raw), 9)))
+        f.write(chunk(b"IEND", b""))
+
+
+sizes = {}
+for fn in ("title.csv", "xanadu_index.csv", "xanadu_word.csv"):
+    p = os.path.join(PATCH, fn)
+    if not os.path.isfile(p):
+        continue
+    for line in read_text(p).splitlines():
+        if not line.startswith("file,"):
+            continue
+        col = line.split(",")
+        if len(col) &lt; 7 or not col[2].startswith(PREFIX):
+            continue
+        try:
+            w, h = int(col[5]), int(col[6])
+        except ValueError:
+            continue
+        name = storage_name(col[2])
+        old = sizes.get(name, (0, 0))
+        sizes[name] = (max(old[0], w), max(old[1], h))
+
+for name, (w, h) in sorted(sizes.items()):
+    p = os.path.join(PATCH, name + ".png")
+    if os.path.isfile(p):
+        print("已存在，跳过:", name)
+        continue
+    make_png(p, w, h)
+    print("生成占位图:", name, "%dx%d" % (w, h))
+
+for name, (w, h) in EXTRA.items():
+    p = os.path.join(PATCH, name + ".png")
+    if not os.path.isfile(p):
+        make_png(p, w, h)
+        print("生成占位图:", name, "%dx%d" % (w, h))
+
+print("完成：词典专用占位图已补齐，共 %d 张" % (len(sizes) + len(EXTRA)))</pre>
+</div>
+<div class="ap-note">若使用 krz 移植版并改了按钮键名，<code>file,</code> 行的资源名也要跟着改；改过的名字原版游戏里同样不存在，必须一并生成占位图（尺寸沿用改名前那张）。</div>
+
+<h2 class="ap-h2" id="sjis">SJIS 正版应急：确实只有正版且必须出 SJIS 时</h2>
+<p class="ap-p">默认口径始终是 <b>UTF-16LE + BOM + CRLF</b>（默认汉化版）。只有当用户在 DMM DL 正版（kirikiri2）上跑、且明确要求 SJIS 包时，才走这一节：把非 SJIS 的字尽量换成 SJIS 词典里已有的字，而不是让中文变成「？」。</p>
+<div class="ap-alert"><b>严格判定用 shift_jis，不用 cp932：</b>cp932 是 Shift-JIS 加 NEC/IBM 扩展，能编出字节却不是标准 JIS X 0208，正版引擎会取到别的字或显示成「？」。必须用 Python 的 <code>shift_jis</code> 编解码器逐字严格判定。</div>
+<ul class="ap-list">
+  <li><b>替换优先级：</b>人工词表 → 简体专用字的日文写法 → 繁简转换（繁体字形在 Shift-JIS 内就保留繁体，不在则退回日文新字体）→ <b>日文原文一字不动</b>。</li>
+  <li><b>先读「正版词条翻译说明」：</b>即 <code>html/entry1/003_正版词条翻译说明.html</code>，按其中四条工作——字形以中文读者读得通为先（後／機／裡／無／個）、中文独有的词改日文或文言（彼女／汝／罷／麼）、作品固有名词保持日文原文（惺鳳館学園、十都川大学）、原本就是日文的词（魔術・合議制）不改；局限要如实告知用户：只及字形、不保证语义完全相当。</li>
+  <li><b>文件名同步转换：</b>文件名里的字也要落在 JIS X 0208 内，并与 <code>!xanadu.csv</code> 里的引用逐字一致，否则引擎找不到解说正文。</li>
+  <li><b>注意 0x8160 二义：</b>cp932 读作 <code>U+FF5E ～</code>，JIS X 0208 读作 <code>U+301C 〜</code>；统一输出 <code>U+301C</code>（字节完全相同，对引擎无影响）。</li>
+  <li><b>自检：</b>所有文本/脚本按严格 <code>shift_jis</code> 解码必须通过，文件名零越界，字节往返完全一致。</li>
+</ul>
+<p class="ap-p">下面是当时做 SJIS 版的完整转换报告（含 568 种字符替换对照、33 个文件名改写、按钮名还原表），折叠收起，做 SJIS 时展开给 AI 参考：</p>
+<details class="code-box">
+<summary><span class="cb-name">patch_src_sjis转换报告.md</span><span class="cb-meta">完整对照表 · 点击展开</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制报告</button></div>
+<pre class="cb-code"><code># patch_src_sjis 转换报告（原正版 kirikiri2 用）
+源目录：`patch_src/`（UTF-8 / UTF-16-LE / GB18030 混用）　→　输出目录：`patch_src_sjis/`（全部 Shift-JIS）
+## 〇、转换规则
+1. 所有文本文件一律转成 **Shift-JIS（无 BOM）**；PNG 为二进制，原样复制。
+2. 判定「可用」的标准是**标准 Shift-JIS（JIS X 0208）本身**，用 Python 的 `shift_jis` 编解码器逐字严格判定。⚠ 不可只看 cp932 的字节区间——cp932 是「Shift-JIS ＋ NEC/IBM 扩展」，下列三区**能编出字节却不是标准 Shift-JIS**，原版引擎按标准表解码会取到别的字、或取不到（显示成 `?`）：
+   - `0x8740-0x879C` NEC 特殊文字（①②Ⅰ㈱㌔…）
+   - `0xED40-0xEEFC` NEC 選定 IBM 拡張文字（**德 增 賴 寬 獷 黑**…）
+   - `0xFA40-0xFC4B` IBM 拡張文字
+3. 替换优先级：**人工词表** → **简体专用字的日文写法** → **繁简转换**（繁体字形仍在 Shift-JIS 内者保留繁体，中文读者更易辨认）→ 繁体字形不在 Shift-JIS 内者退回**日文新字体**。日文原文（游戏剧本原文）所用字原本就在 Shift-JIS 内，故**一字不动**。
+4. 文件名同步按同一张表转换，并与 `!xanadu.csv` 内引用的文件名保持一致（文件名一旦含 JIS X 0208 外的字，引擎就找不到解说正文）。
+5. `0x8160` 一字节二义：cp932 读作 `U+FF5E ～`、JIS X 0208 读作 `U+301C 〜`。本脚本统一输出 `U+301C`（字节完全相同，对引擎无影响），使文件在严格意义上亦为标准 Shift-JIS。
+6. **标题按钮名还原（仅本版）**：适配 krkrz 时 `title.csv` / `title.func` 中的日文按钮名曾被改成 ASCII（はじめ→hachime 等）。原正版（kirikiri2）的资源名仍是日文，故本版按根目录 `title.csv` （原版 UI 定义，UTF-8）还原这 6 个名字；`cg` / `bgm` 原件本就是 ASCII，`bgm2` / `xanadu` 是本补丁新增按钮（图片由补丁自带），三者均不动。见「七」。
+
+## 一、未解析字符
+￠￡
+
+## 二、编码失败文件
+（无）
+
+## 三、文件名改写（33 个）
+| 原文件名 | 新文件名 |
+|---|---|
+| `001_x_词条收录规则.txt` | `001_x_詞条收録規則.txt` |
+| `002_x_AI说明.txt` | `002_x_AI説明.txt` |
+| `003_x_正版词条翻译说明.txt` | `003_x_正版詞条翻譯説明.txt` |
+| `004_x_参考资料简介.txt` | `004_x_参考資料簡介.txt` |
+| `005_x_世界线用语.txt` | `005_x_世界線用語.txt` |
+| `006_x_世界观用语.txt` | `006_x_世界觀用語.txt` |
+| `007_x_祭礼·神事.txt` | `007_x_祭礼・神事.txt` |
+| `008_x_登场人物.txt` | `008_x_登場人物.txt` |
+| `009_x_四家·门第.txt` | `009_x_四家・門第.txt` |
+| `010_x_佳城市·地名.txt` | `010_x_佳城市・地名.txt` |
+| `011_x_学校·机构.txt` | `011_x_学校・機構.txt` |
+| `012_x_神具·古玉·宝刀.txt` | `012_x_神具・古玉・宝刀.txt` |
+| `013_x_饮食·店铺.txt` | `013_x_飲食・店鋪.txt` |
+| `014_x_杂学.txt` | `014_x_雜学.txt` |
+| `017_x_图勒协会.txt` | `017_x_圖勒協会.txt` |
+| `018_x_禁书目录圣省.txt` | `018_x_禁書目録聖省.txt` |
+| `019_x_祖国遗产协会.txt` | `019_x_祖国遺産協会.txt` |
+| `020_x_卡伊洛斯之钟.txt` | `020_x_迦伊洛斯之鍾.txt` |
+| `021_x_灵能局.txt` | `021_x_靈能局.txt` |
+| `022_x_冥王之钥.txt` | `022_x_冥王之鑰.txt` |
+| `023_x_魔术.txt` | `023_x_魔術.txt` |
+| `024_x_西洋魔术与东洋咒术.txt` | `024_x_西洋魔術与東洋咒術.txt` |
+| `025_x_阴阳师.txt` | `025_x_陰陽師.txt` |
+| `026_x_阿尔比十字军.txt` | `026_x_阿爾比十字軍.txt` |
+| `038_x_合议制.txt` | `038_x_合議制.txt` |
+| `043_x_崇德上皇.txt` | `043_x_崇徳上皇.txt` |
+| `047_x_平将門传说.txt` | `047_x_平将門傳説.txt` |
+| `160_x_Brûlerie・Iannac.txt` | `160_x_Brulerie・Iannac.txt` |
+| `182_x_欧帕兹.txt` | `182_x_欧珀茲.txt` |
+| `184_x_解释部分.txt` | `184_x_解釋部分.txt` |
+| `188_x_キミ∽ツナグ·详解.txt` | `188_x_キミ∽ツナグ・詳解.txt` |
+| `189_x_永久より永遠に·详解.txt` | `189_x_永久より永遠に・詳解.txt` |
+| `190_x_punitivejustice·详解.txt` | `190_x_punitivejustice・詳解.txt` |
+
+## 四、字符替换表（568 种）
+| 原字 | U+ | 替换为 | U+ | 次数 |
+|---|---|---|---|---|
+| 译 | U+8BD1 | 譯 | U+8B6F | 682 |
+| — | U+2014 | ― | U+2015 | 619 |
+| 处 | U+5904 | 處 | U+8655 | 364 |
+| 机 | U+673A | 機 | U+6A5F | 339 |
+| 为 | U+4E3A | 爲 | U+7232 | 315 |
+| 这 | U+8FD9 | 這 | U+9019 | 278 |
+| 词 | U+8BCD | 詞 | U+8A5E | 264 |
+| 语 | U+8BED | 語 | U+8A9E | 236 |
+| 时 | U+65F6 | 時 | U+6642 | 151 |
+| 剧 | U+5267 | 劇 | U+5287 | 143 |
+| 你 | U+4F60 | 汝 | U+6C5D | 138 |
+| 她 | U+5979 | 他 | U+4ED6 | 137 |
+| 里 | U+91CC | 裡 | U+88E1 | 128 |
+| 过 | U+8FC7 | 過 | U+904E | 122 |
+| 设 | U+8BBE | 設 | U+8A2D | 118 |
+| 从 | U+4ECE | 從 | U+5F9E | 102 |
+| 个 | U+4E2A | 個 | U+500B | 100 |
+| 说 | U+8BF4 | 説 | U+8AAC | 98 |
+| 开 | U+5F00 | 開 | U+958B | 98 |
+| 谈 | U+8C08 | 談 | U+8AC7 | 95 |
+| 无 | U+65E0 | 無 | U+7121 | 94 |
+| 访 | U+8BBF | 訪 | U+8A2A | 94 |
+| 进 | U+8FDB | 進 | U+9032 | 79 |
+| 爱 | U+7231 | 愛 | U+611B | 77 |
+| 后 | U+540E | 後 | U+5F8C | 75 |
+| 转 | U+8F6C | 轉 | U+8F49 | 69 |
+| 对 | U+5BF9 | 對 | U+5C0D | 69 |
+| 传 | U+4F20 | 傳 | U+50B3 | 63 |
+| 场 | U+573A | 場 | U+5834 | 63 |
+| 现 | U+73B0 | 現 | U+73FE | 63 |
+| 样 | U+6837 | 樣 | U+6A23 | 63 |
+| 记 | U+8BB0 | 記 | U+8A18 | 62 |
+| 结 | U+7ED3 | 結 | U+7D50 | 61 |
+| 让 | U+8BA9 | 讓 | U+8B93 | 59 |
+| 伤 | U+4F24 | 傷 | U+50B7 | 56 |
+| 连 | U+8FDE | 連 | U+9023 | 55 |
+| 实 | U+5B9E | 實 | U+5BE6 | 53 |
+| 远 | U+8FDC | 遠 | U+9060 | 53 |
+| 录 | U+5F55 | 録 | U+9332 | 50 |
+| 发 | U+53D1 | 發 | U+767C | 49 |
+| 们 | U+4EEC | 們 | U+5011 | 47 |
+| 见 | U+89C1 | 見 | U+898B | 46 |
+| 忆 | U+5FC6 | 憶 | U+61B6 | 45 |
+| 书 | U+4E66 | 書 | U+66F8 | 43 |
+| 并 | U+5E76 | 並 | U+4E26 | 43 |
+| 梦 | U+68A6 | 夢 | U+5922 | 43 |
+| 长 | U+957F | 長 | U+9577 | 43 |
+| 愿 | U+613F | 願 | U+9858 | 43 |
+| 动 | U+52A8 | 動 | U+52D5 | 42 |
+| 经 | U+7ECF | 經 | U+7D93 | 42 |
+| 义 | U+4E49 | 義 | U+7FA9 | 41 |
+| 终 | U+7EC8 | 終 | U+7D42 | 41 |
+| 锁 | U+9501 | 鎖 | U+9396 | 40 |
+| 吧 | U+5427 | 罷 | U+7F77 | 40 |
+| 东 | U+4E1C | 東 | U+6771 | 39 |
+| 运 | U+8FD0 | 運 | U+904B | 39 |
+| 份 | U+4EFD | 分 | U+5206 | 38 |
+| 还 | U+8FD8 | 還 | U+9084 | 38 |
+| 变 | U+53D8 | 變 | U+8B8A | 37 |
+| 亲 | U+4EB2 | 親 | U+89AA | 37 |
+| 术 | U+672F | 術 | U+8853 | 36 |
+| 两 | U+4E24 | 兩 | U+5169 | 36 |
+| 么 | U+4E48 | 麼 | U+9EBC | 36 |
+| 灵 | U+7075 | 靈 | U+9748 | 35 |
+| 织 | U+7EC7 | 織 | U+7E54 | 34 |
+| 话 | U+8BDD | 話 | U+8A71 | 34 |
+| 间 | U+95F4 | 間 | U+9593 | 34 |
+| 继 | U+7EE7 | 繼 | U+7E7C | 34 |
+| 头 | U+5934 | 頭 | U+982D | 33 |
+| 种 | U+79CD | 種 | U+7A2E | 33 |
+| 网 | U+7F51 | 網 | U+7DB2 | 32 |
+| 黑 | U+9ED1 | 黒 | U+9ED2 | 31 |
+| 绝 | U+7EDD | 絶 | U+7D76 | 31 |
+| 复 | U+590D | 復 | U+5FA9 | 30 |
+| 紧 | U+7D27 | 緊 | U+7DCA | 29 |
+| 线 | U+7EBF | 線 | U+7DDA | 28 |
+| 别 | U+522B | 別 | U+5225 | 28 |
+| 则 | U+5219 | 則 | U+5247 | 27 |
+| · | U+00B7 | ・ | U+30FB | 27 |
+| 关 | U+5173 | 關 | U+95DC | 27 |
+| ～ | U+FF5E | 〜 | U+301C | 27 |
+| 气 | U+6C14 | 氣 | U+6C23 | 27 |
+| 请 | U+8BF7 | 請 | U+8ACB | 26 |
+| 迹 | U+8FF9 | 跡 | U+8DE1 | 26 |
+| 给 | U+7ED9 | 給 | U+7D66 | 26 |
+| 怀 | U+6000 | 懷 | U+61F7 | 26 |
+| 虽 | U+867D | 雖 | U+96D6 | 25 |
+| 带 | U+5E26 | 帶 | U+5E36 | 25 |
+| 视 | U+89C6 | 視 | U+8996 | 24 |
+| 总 | U+603B | 總 | U+7E3D | 24 |
+| 响 | U+54CD | 響 | U+97FF | 24 |
+| 兽 | U+517D | 獸 | U+7378 | 24 |
+| 类 | U+7C7B | 類 | U+985E | 23 |
+| 师 | U+5E08 | 師 | U+5E2B | 21 |
+| 每 | U+6BCF | 毎 | U+6BCE | 21 |
+| 识 | U+8BC6 | 識 | U+8B58 | 21 |
+| 哪 | U+54EA | 何 | U+4F55 | 21 |
+| 应 | U+5E94 | 應 | U+61C9 | 21 |
+| 证 | U+8BC1 | 證 | U+8B49 | 20 |
+| 历 | U+5386 | 歴 | U+6B74 | 20 |
+| 栏 | U+680F | 欄 | U+6B04 | 20 |
+| 护 | U+62A4 | 護 | U+8B77 | 20 |
+| 强 | U+5F3A | 強 | U+5F37 | 20 |
+| 渐 | U+6E10 | 漸 | U+6F38 | 20 |
+| 杂 | U+6742 | 雜 | U+96DC | 19 |
+| 读 | U+8BFB | 讀 | U+8B80 | 19 |
+| 绍 | U+7ECD | 紹 | U+7D39 | 19 |
+| 链 | U+94FE | 鏈 | U+93C8 | 18 |
+| 优 | U+4F18 | 優 | U+512A | 18 |
+| 儿 | U+513F | 兒 | U+5152 | 18 |
+| 问 | U+95EE | 問 | U+554F | 18 |
+| 內 | U+5167 | 内 | U+5185 | 18 |
+| 阳 | U+9633 | 陽 | U+967D | 17 |
+| 构 | U+6784 | 構 | U+69CB | 17 |
+| 风 | U+98CE | 風 | U+98A8 | 17 |
+| 认 | U+8BA4 | 認 | U+8A8D | 17 |
+| 够 | U+591F | 足 | U+8DB3 | 17 |
+| 举 | U+4E3E | 舉 | U+8209 | 17 |
+| 阴 | U+9634 | 陰 | U+9670 | 16 |
+| 规 | U+89C4 | 規 | U+898F | 16 |
+| 组 | U+7EC4 | 組 | U+7D44 | 16 |
+| 缚 | U+7F1A | 縛 | U+7E1B | 16 |
+| 另 | U+53E6 | 別 | U+5225 | 16 |
+| 宫 | U+5BAB | 宮 | U+5BAE | 16 |
+| 垄 | U+5784 | 壟 | U+58DF | 16 |
+| 脉 | U+8109 | 脈 | U+8108 | 16 |
+| 吞 | U+541E | 呑 | U+5451 | 16 |
+| 钟 | U+949F | 鍾 | U+937E | 15 |
+| 仅 | U+4EC5 | 僅 | U+50C5 | 15 |
+| 质 | U+8D28 | 質 | U+8CEA | 15 |
+| 续 | U+7EED | 續 | U+7E8C | 15 |
+| 觉 | U+89C9 | 覺 | U+89BA | 15 |
+| 剑 | U+5251 | 劍 | U+528D | 15 |
+| 许 | U+8BB8 | 許 | U+8A31 | 15 |
+| 态 | U+6001 | 態 | U+614B | 15 |
+| 离 | U+79BB | 離 | U+96E2 | 15 |
+| 苏 | U+82CF | 蘇 | U+8607 | 15 |
+| 递 | U+9012 | 遞 | U+905E | 15 |
+| 资 | U+8D44 | 資 | U+8CC7 | 14 |
+| 遗 | U+9057 | 遺 | U+907A | 14 |
+| 约 | U+7EA6 | 約 | U+7D04 | 14 |
+| 极 | U+6781 | 極 | U+6975 | 14 |
+| 热 | U+70ED | 熱 | U+71B1 | 14 |
+| 仿 | U+4EFF | 倣 | U+5023 | 14 |
+| 养 | U+517B | 養 | U+990A | 14 |
+| 边 | U+8FB9 | 邊 | U+908A | 14 |
+| 啊 | U+554A | 也 | U+4E5F | 14 |
+| 岛 | U+5C9B | 島 | U+5CF6 | 14 |
+| 简 | U+7B80 | 簡 | U+7C21 | 13 |
+| 门 | U+95E8 | 門 | U+9580 | 13 |
+| 标 | U+6807 | 標 | U+6A19 | 13 |
+| 游 | U+6E38 | 遊 | U+904A | 13 |
+| 载 | U+8F7D | 載 | U+8F09 | 13 |
+| 寻 | U+5BFB | 尋 | U+5C0B | 13 |
+| 际 | U+9645 | 際 | U+969B | 13 |
+| 拥 | U+62E5 | 擁 | U+64C1 | 13 |
+| 杀 | U+6740 | 殺 | U+6BBA | 13 |
+| 显 | U+663E | 顯 | U+986F | 13 |
+| 仪 | U+4EEA | 儀 | U+5100 | 13 |
+| 车 | U+8F66 | 車 | U+8ECA | 13 |
+| 吗 | U+5417 | 麼 | U+9EBC | 13 |
+| 墙 | U+5899 | 牆 | U+7246 | 13 |
+| 罚 | U+7F5A | 罰 | U+7F70 | 13 |
+| 编 | U+7F16 | 編 | U+7DE8 | 12 |
+| 价 | U+4EF7 | 価 | U+4FA1 | 12 |
+| 权 | U+6743 | 權 | U+6B0A | 12 |
+| 几 | U+51E0 | 幾 | U+5E7E | 12 |
+| 确 | U+786E | 確 | U+78BA | 12 |
+| 该 | U+8BE5 | 該 | U+8A72 | 12 |
+| 调 | U+8C03 | 調 | U+8ABF | 12 |
+| 决 | U+51B3 | 決 | U+6C7A | 12 |
+| 负 | U+8D1F | 負 | U+8CA0 | 12 |
+| 报 | U+62A5 | 報 | U+5831 | 12 |
+| 呢 | U+5462 | 也 | U+4E5F | 12 |
+| 攥 | U+6525 | 握 | U+63E1 | 12 |
+| 观 | U+89C2 | 觀 | U+89C0 | 11 |
+| 图 | U+56FE | 圖 | U+5716 | 11 |
+| 广 | U+5E7F | 廣 | U+5EE3 | 11 |
+| 难 | U+96BE | 難 | U+96E3 | 11 |
+| 战 | U+6218 | 戰 | U+6230 | 11 |
+| 换 | U+6362 | 換 | U+63DB | 11 |
+| 弃 | U+5F03 | 棄 | U+68C4 | 11 |
+| 绕 | U+7ED5 | 繞 | U+7E5E | 11 |
+| 筑 | U+7B51 | 築 | U+7BC9 | 11 |
+| 纺 | U+7EBA | 紡 | U+7D21 | 11 |
+| 铺 | U+94FA | 鋪 | U+92EA | 10 |
+| 德 | U+5FB7 | 徳 | U+5FB3 | 10 |
+| 戏 | U+620F | 戲 | U+6232 | 10 |
+| 围 | U+56F4 | 圍 | U+570D | 10 |
+| 笔 | U+7B14 | 筆 | U+7B46 | 10 |
+| 纵 | U+7EB5 | 縱 | U+7E31 | 10 |
+| 狱 | U+72F1 | 獄 | U+7344 | 10 |
+| 诅 | U+8BC5 | 詛 | U+8A5B | 10 |
+| 达 | U+8FBE | 達 | U+9054 | 10 |
+| 托 | U+6258 | 託 | U+8A17 | 10 |
+| 责 | U+8D23 | 責 | U+8CAC | 10 |
+| 步 | U+6B65 | 歩 | U+6B69 | 10 |
+| 园 | U+56ED | 園 | U+5712 | 10 |
+| 沉 | U+6C89 | 沈 | U+6C88 | 10 |
+| 鸟 | U+9E1F | 鳥 | U+9CE5 | 10 |
+| 辙 | U+8F99 | 轍 | U+8F4D | 10 |
+| 协 | U+534F | 協 | U+5354 | 9 |
+| 详 | U+8BE6 | 詳 | U+8A73 | 9 |
+| 团 | U+56E2 | 團 | U+5718 | 9 |
+| 乡 | U+4E61 | 郷 | U+90F7 | 9 |
+| 缘 | U+7F18 | 縁 | U+7E01 | 9 |
+| 挚 | U+631A | 摯 | U+646F | 9 |
+| 违 | U+8FDD | 違 | U+9055 | 9 |
+| 轻 | U+8F7B | 輕 | U+8F15 | 9 |
+| 职 | U+804C | 職 | U+8077 | 9 |
+| 贵 | U+8D35 | 貴 | U+8CB4 | 9 |
+| 涡 | U+6DA1 | 渦 | U+6E26 | 9 |
+| 漩 | U+6F29 | 渦 | U+6E26 | 9 |
+| 产 | U+4EA7 | 産 | U+7523 | 8 |
+| 题 | U+9898 | 題 | U+984C | 8 |
+| 选 | U+9009 | 選 | U+9078 | 8 |
+| 创 | U+521B | 創 | U+5275 | 8 |
+| 异 | U+5F02 | 異 | U+7570 | 8 |
+| 灭 | U+706D | 滅 | U+6EC5 | 8 |
+| 积 | U+79EF | 積 | U+7A4D | 8 |
+| 满 | U+6EE1 | 滿 | U+6EFF | 8 |
+| 诞 | U+8BDE | 誕 | U+8A95 | 8 |
+| 业 | U+4E1A | 業 | U+696D | 8 |
+| 缠 | U+7F20 | 纏 | U+7E8F | 8 |
+| 仓 | U+4ED3 | 倉 | U+5009 | 8 |
+| 凿 | U+51FF | 鑿 | U+947F | 8 |
+| 圆 | U+5706 | 圓 | U+5713 | 8 |
+| 细 | U+7EC6 | 細 | U+7D30 | 7 |
+| 险 | U+9669 | 險 | U+96AA | 7 |
+| 库 | U+5E93 | 庫 | U+5EAB | 7 |
+| 朵 | U+6735 | 朶 | U+6736 | 7 |
+| 计 | U+8BA1 | 計 | U+8A08 | 7 |
+| 闭 | U+95ED | 閉 | U+9589 | 7 |
+| 环 | U+73AF | 環 | U+74B0 | 7 |
+| 凭 | U+51ED | 憑 | U+6191 | 7 |
+| 坏 | U+574F | 壊 | U+58CA | 7 |
+| 闻 | U+95FB | 聞 | U+805E | 7 |
+| 咖 | U+5496 | 珈 | U+73C8 | 7 |
+| 纹 | U+7EB9 | 紋 | U+7D0B | 7 |
+| 临 | U+4E34 | 臨 | U+81E8 | 7 |
+| 轨 | U+8F68 | 軌 | U+8ECC | 7 |
+| 棱 | U+68F1 | 稜 | U+7A1C | 7 |
+| 谁 | U+8C01 | 誰 | U+8AB0 | 7 |
+| 圣 | U+5723 | 聖 | U+8056 | 6 |
+| 卡 | U+5361 | 迦 | U+8FE6 | 6 |
+| 执 | U+6267 | 執 | U+57F7 | 6 |
+| 择 | U+62E9 | 擇 | U+64C7 | 6 |
+| 务 | U+52A1 | 務 | U+52D9 | 6 |
+| 值 | U+503C | 値 | U+5024 | 6 |
+| 诸 | U+8BF8 | 諸 | U+8AF8 | 6 |
+| 纲 | U+7EB2 | 綱 | U+7DB1 | 6 |
+| 笼 | U+7B3C | 籠 | U+7C60 | 6 |
+| 单 | U+5355 | 單 | U+55AE | 6 |
+| 夺 | U+593A | 奪 | U+596A | 6 |
+| 镇 | U+9547 | 鎮 | U+93AE | 6 |
+| 级 | U+7EA7 | 級 | U+7D1A | 6 |
+| 户 | U+6237 | 戸 | U+6238 | 6 |
+| 备 | U+5907 | 備 | U+5099 | 6 |
+| 须 | U+987B | 須 | U+9808 | 6 |
+| 乐 | U+4E50 | 樂 | U+6A02 | 6 |
+| 汉 | U+6C49 | 漢 | U+6F22 | 6 |
+| 药 | U+836F | 藥 | U+85E5 | 6 |
+| 鲜 | U+9C9C | 鮮 | U+9BAE | 6 |
+| 严 | U+4E25 | 嚴 | U+56B4 | 6 |
+| 综 | U+7EFC | 綜 | U+7D9C | 6 |
+| 唤 | U+5524 | 喚 | U+559A | 6 |
+| 啡 | U+5561 | 琲 | U+7432 | 6 |
+| 专 | U+4E13 | 專 | U+5C08 | 6 |
+| 营 | U+8425 | 營 | U+71DF | 6 |
+| 纽 | U+7EBD | 紐 | U+7D10 | 6 |
+| 砚 | U+781A | 硯 | U+786F | 6 |
+| 错 | U+9519 | 錯 | U+932F | 6 |
+| 颗 | U+9897 | 顆 | U+9846 | 6 |
+| 颜 | U+989C | 顏 | U+984F | 6 |
+| 歷 | U+6B77 | 歴 | U+6B74 | 6 |
+| 夠 | U+5920 | 足 | U+8DB3 | 6 |
+| 叠 | U+53E0 | 疊 | U+758A | 6 |
+| 渴 | U+6E34 | 渇 | U+6E07 | 6 |
+| 饿 | U+997F | 餓 | U+9913 | 6 |
+| 妈 | U+5988 | 媽 | U+5ABD | 6 |
+| 议 | U+8BAE | 議 | U+8B70 | 5 |
+| 军 | U+519B | 軍 | U+8ECD | 5 |
+| 释 | U+91CA | 釋 | U+91CB | 5 |
+| 钥 | U+94A5 | 鑰 | U+9470 | 5 |
+| 尔 | U+5C14 | 爾 | U+723E | 5 |
+| 针 | U+9488 | 針 | U+91DD | 5 |
+| 贯 | U+8D2F | 貫 | U+8CAB | 5 |
+| 获 | U+83B7 | 獲 | U+7372 | 5 |
+| 讨 | U+8BA8 | 討 | U+8A0E | 5 |
+| 挥 | U+6325 | 揮 | U+63EE | 5 |
+| 统 | U+7EDF | 統 | U+7D71 | 5 |
+| 论 | U+8BBA | 論 | U+8AD6 | 5 |
+| 导 | U+5BFC | 導 | U+5C0E | 5 |
+| 众 | U+4F17 | 衆 | U+8846 | 5 |
+| 卖 | U+5356 | 賣 | U+8CE3 | 5 |
+| 彻 | U+5F7B | 徹 | U+5FB9 | 5 |
+| 抚 | U+629A | 撫 | U+64AB | 5 |
+| 躲 | U+8EB2 | 隠 | U+96A0 | 5 |
+| 岁 | U+5C81 | 歳 | U+6B73 | 5 |
+| 辈 | U+8F88 | 輩 | U+8F29 | 5 |
+| 铁 | U+94C1 | 鐵 | U+9435 | 5 |
+| 宽 | U+5BBD | 寛 | U+5BDB | 5 |
+| 损 | U+635F | 損 | U+640D | 5 |
+| 晚 | U+665A | 晩 | U+6669 | 5 |
+| 张 | U+5F20 | 張 | U+5F35 | 5 |
+| 愤 | U+6124 | 憤 | U+61A4 | 5 |
+| 肤 | U+80A4 | 膚 | U+819A | 5 |
+| 厌 | U+538C | 厭 | U+53AD | 5 |
+| 惩 | U+60E9 | 懲 | U+61F2 | 5 |
+| 恶 | U+6076 | 惡 | U+60E1 | 5 |
+| 补 | U+8865 | 補 | U+88DC | 4 |
+| 查 | U+67E5 | 査 | U+67FB | 4 |
+| 盯 | U+76EF | 狙 | U+72D9 | 4 |
+| 马 | U+9A6C | 馬 | U+99AC | 4 |
+| 贝 | U+8D1D | 貝 | U+8C9D | 4 |
+| 归 | U+5F52 | 歸 | U+6B78 | 4 |
+| 緣 | U+7DE3 | 縁 | U+7E01 | 4 |
+| 牵 | U+7275 | 牽 | U+727D | 4 |
+| 顺 | U+987A | 順 | U+9806 | 4 |
+| 键 | U+952E | 鍵 | U+9375 | 4 |
+| 费 | U+8D39 | 費 | U+8CBB | 4 |
+| 县 | U+53BF | 縣 | U+7E23 | 4 |
+| 绪 | U+7EEA | 緒 | U+7DD2 | 4 |
+| 联 | U+8054 | 聯 | U+806F | 4 |
+| 电 | U+7535 | 電 | U+96FB | 4 |
+| 势 | U+52BF | 勢 | U+52E2 | 4 |
+| 较 | U+8F83 | 較 | U+8F03 | 4 |
+| 层 | U+5C42 | 層 | U+5C64 | 4 |
+| 镰 | U+9570 | 鎌 | U+938C | 4 |
+| 绵 | U+7EF5 | 綿 | U+7DBF | 4 |
+| 侧 | U+4FA7 | 側 | U+5074 | 4 |
+| 测 | U+6D4B | 測 | U+6E2C | 4 |
+| 节 | U+8282 | 節 | U+7BC0 | 4 |
+| 疯 | U+75AF | 瘋 | U+760B | 4 |
+| 扭 | U+626D | 捻 | U+637B | 4 |
+| 诘 | U+8BD8 | 詰 | U+8A70 | 4 |
+| 摇 | U+6447 | 搖 | U+6416 | 4 |
+| 压 | U+538B | 壓 | U+58D3 | 4 |
+| 饥 | U+9965 | 飢 | U+98E2 | 4 |
+| 丢 | U+4E22 | 捨 | U+6368 | 4 |
+| Ⅳ | U+2163 | IV | U+0049 U+0056 | 4 |
+| û | U+00FB | u | U+0075 | 3 |
+| 帕 | U+5E15 | 珀 | U+73C0 | 3 |
+| 兹 | U+5179 | 茲 | U+8332 | 3 |
+| 饮 | U+996E | 飲 | U+98F2 | 3 |
+| 范 | U+8303 | 範 | U+7BC4 | 3 |
+| 误 | U+8BEF | 誤 | U+8AA4 | 3 |
+| 谜 | U+8C1C | 謎 | U+8B0E | 3 |
+| 厅 | U+5385 | 廳 | U+5EF3 | 3 |
+| 罗 | U+7F57 | 羅 | U+7F85 | 3 |
+| 维 | U+7EF4 | 維 | U+7DAD | 3 |
+| 鸿 | U+9E3F | 鴻 | U+9D3B | 3 |
+| 贩 | U+8D29 | 販 | U+8CA9 | 3 |
+| 练 | U+7EC3 | 練 | U+7DF4 | 3 |
+| 习 | U+4E60 | 習 | U+7FD2 | 3 |
+| 纳 | U+7EB3 | 納 | U+7D0D | 3 |
+| 惯 | U+60EF | 慣 | U+6163 | 3 |
+| 纪 | U+7EAA | 紀 | U+7D00 | 3 |
+| 纠 | U+7EA0 | 糾 | U+7CFE | 3 |
+| 讲 | U+8BB2 | 講 | U+8B1B | 3 |
+| 领 | U+9886 | 領 | U+9818 | 3 |
+| 疗 | U+7597 | 療 | U+7642 | 3 |
+| 羁 | U+7F81 | 羈 | U+7F88 | 3 |
+| 绊 | U+7ECA | 絆 | U+7D46 | 3 |
+| 隐 | U+9690 | 隱 | U+96B1 | 3 |
+| 赌 | U+8D4C | 賭 | U+8CED | 3 |
+| 赖 | U+8D56 | 頼 | U+983C | 3 |
+| 划 | U+5212 | 劃 | U+5283 | 3 |
+| 鱼 | U+9C7C | 魚 | U+9B5A | 3 |
+| 坟 | U+575F | 墳 | U+58B3 | 3 |
+| 玛 | U+739B | 瑪 | U+746A | 3 |
+| 顶 | U+9876 | 頂 | U+9802 | 3 |
+| 缓 | U+7F13 | 緩 | U+7DE9 | 3 |
+| 员 | U+5458 | 員 | U+54E1 | 3 |
+| 桥 | U+6865 | 橋 | U+6A4B | 3 |
+| 庆 | U+5E86 | 慶 | U+6176 | 3 |
+| 饭 | U+996D | 飯 | U+98EF | 3 |
+| 倾 | U+503E | 傾 | U+50BE | 3 |
+| 诉 | U+8BC9 | 訴 | U+8A34 | 3 |
+| 袭 | U+88AD | 襲 | U+8972 | 3 |
+| 囊 | U+56CA | 嚢 | U+56A2 | 3 |
+| 灾 | U+707E | 災 | U+707D | 3 |
+| 喻 | U+55BB | 喩 | U+55A9 | 3 |
+| 诺 | U+8BFA | 諾 | U+8AFE | 3 |
+| 拼 | U+62FC | 懸 | U+61F8 | 3 |
+| 宾 | U+5BBE | 賓 | U+8CD3 | 3 |
+| 狀 | U+72C0 | 状 | U+72B6 | 3 |
+| 页 | U+9875 | 頁 | U+9801 | 3 |
+| 烂 | U+70C2 | 爛 | U+721B | 3 |
+| 阅 | U+9605 | 閲 | U+95B2 | 2 |
+| 订 | U+8BA2 | 訂 | U+8A02 | 2 |
+| 陆 | U+9646 | 陸 | U+9678 | 2 |
+| 队 | U+961F | 隊 | U+968A | 2 |
+| 錄 | U+9304 | 録 | U+9332 | 2 |
+| 絕 | U+7D55 | 絶 | U+7D76 | 2 |
+| 谓 | U+8C13 | 謂 | U+8B02 | 2 |
+| 兴 | U+5174 | 興 | U+8208 | 2 |
+| 办 | U+529E | 弁 | U+5F01 | 2 |
+| 扩 | U+6269 | 擴 | U+64F4 | 2 |
+| 坠 | U+5760 | 墜 | U+589C | 2 |
+| 摊 | U+644A | 攤 | U+6524 | 2 |
+| 鸡 | U+9E21 | 鶏 | U+9D8F | 2 |
+| 验 | U+9A8C | 驗 | U+9A57 | 2 |
+| 丰 | U+4E30 | 豐 | U+8C50 | 2 |
+| 炼 | U+70BC | 煉 | U+7149 | 2 |
+| 锻 | U+953B | 鍛 | U+935B | 2 |
+| 净 | U+51C0 | 淨 | U+6DE8 | 2 |
+| 浓 | U+6D53 | 濃 | U+6FC3 | 2 |
+| 欢 | U+6B22 | 歡 | U+6B61 | 2 |
+| 龄 | U+9F84 | 齡 | U+9F61 | 2 |
+| 耍 | U+800D | 遊 | U+904A | 2 |
+| 偷 | U+5077 | 窃 | U+7A83 | 2 |
+| 纯 | U+7EAF | 純 | U+7D14 | 2 |
+| 败 | U+8D25 | 敗 | U+6557 | 2 |
+| 财 | U+8D22 | 財 | U+8CA1 | 2 |
+| 毕 | U+6BD5 | 畢 | U+7562 | 2 |
+| 帮 | U+5E2E | 幇 | U+5E47 | 2 |
+| 绽 | U+7EFD | 綻 | U+7DBB | 2 |
+| 纤 | U+7EA4 | 纖 | U+7E96 | 2 |
+| 络 | U+7EDC | 絡 | U+7D61 | 2 |
+| 猎 | U+730E | 獵 | U+7375 | 2 |
+| 刚 | U+521A | 剛 | U+525B | 2 |
+| 泽 | U+6CFD | 澤 | U+6FA4 | 2 |
+| 亚 | U+4E9A | 亞 | U+4E9E | 2 |
+| 艺 | U+827A | 藝 | U+85DD | 2 |
+| 侦 | U+4FA6 | 偵 | U+5075 | 2 |
+| 鹭 | U+9E6D | 鷺 | U+9DFA | 2 |
+| 购 | U+8D2D | 購 | U+8CFC | 2 |
+| 榉 | U+6989 | 欅 | U+6B05 | 2 |
+| 树 | U+6811 | 樹 | U+6A39 | 2 |
+| 姬 | U+59EC | 姫 | U+59EB | 2 |
+| 汇 | U+6C47 | 匯 | U+532F | 2 |
+| 丝 | U+4E1D | 絲 | U+7D72 | 2 |
+| 缩 | U+7F29 | 縮 | U+7E2E | 2 |
+| 买 | U+4E70 | 買 | U+8CB7 | 2 |
+| 荐 | U+8350 | 薦 | U+85A6 | 2 |
+| 碰 | U+78B0 | 触 | U+89E6 | 2 |
+| 脖 | U+8116 | 首 | U+9996 | 2 |
+| 试 | U+8BD5 | 試 | U+8A66 | 2 |
+| 击 | U+51FB | 撃 | U+6483 | 2 |
+| 胀 | U+80C0 | 脹 | U+8139 | 2 |
+| 宁 | U+5B81 | 寧 | U+5BE7 | 2 |
+| 脑 | U+8111 | 腦 | U+8166 | 2 |
+| 轮 | U+8F6E | 輪 | U+8F2A | 2 |
+| 检 | U+68C0 | 檢 | U+6AA2 | 1 |
+| 讹 | U+8BB9 | 訛 | U+8A1B | 1 |
+| 润 | U+6DA6 | 潤 | U+6F64 | 1 |
+| 码 | U+7801 | 碼 | U+78BC | 1 |
+| 块 | U+5757 | 塊 | U+584A | 1 |
+| 冈 | U+5188 | 岡 | U+5CA1 | 1 |
+| 辖 | U+8F96 | 轄 | U+8F44 | 1 |
+| 歼 | U+6B7C | 殲 | U+6BB2 | 1 |
+| 巅 | U+5DC5 | 頂 | U+9802 | 1 |
+| 启 | U+542F | 啓 | U+5553 | 1 |
+| 涉 | U+6D89 | 渉 | U+6E09 | 1 |
+| 济 | U+6D4E | 濟 | U+6FDF | 1 |
+| 迁 | U+8FC1 | 遷 | U+9077 | 1 |
+| 觞 | U+89DE | 觴 | U+89F4 | 1 |
+| 滥 | U+6EE5 | 濫 | U+6FEB | 1 |
+| 掳 | U+63B3 | 掠 | U+63A0 | 1 |
+| 跃 | U+8DC3 | 躍 | U+8E8D | 1 |
+| 祸 | U+7978 | 禍 | U+798D | 1 |
+| 齿 | U+9F7F | 齒 | U+9F52 | 1 |
+| 產 | U+7522 | 産 | U+7523 | 1 |
+| 鸣 | U+9E23 | 鳴 | U+9CF4 | 1 |
+| 飞 | U+98DE | 飛 | U+98DB | 1 |
+| 斩 | U+65A9 | 斬 | U+65AC | 1 |
+| 赏 | U+8D4F | 賞 | U+8CDE | 1 |
+| 洁 | U+6D01 | 潔 | U+6F54 | 1 |
+| 驻 | U+9A7B | 駐 | U+99D0 | 1 |
+| 舆 | U+8206 | 輿 | U+8F3F | 1 |
+| 渊 | U+6E0A | 淵 | U+6DF5 | 1 |
+| 敛 | U+655B | 斂 | U+6582 | 1 |
+| 涩 | U+6DA9 | 澀 | U+6F80 | 1 |
+| 摆 | U+6446 | 擺 | U+64FA | 1 |
+| 帼 | U+5E3C | 幗 | U+5E57 | 1 |
+| 伫 | U+4F2B | 佇 | U+4F47 | 1 |
+| 撑 | U+6491 | 支 | U+652F | 1 |
+| 窥 | U+7AA5 | 窺 | U+7ABA | 1 |
+| 增 | U+589E | 増 | U+5897 | 1 |
+| 晕 | U+6655 | 暈 | U+6688 | 1 |
+| 伞 | U+4F1E | 傘 | U+5098 | 1 |
+| 稳 | U+7A33 | 穩 | U+7A69 | 1 |
+| 额 | U+989D | 額 | U+984D | 1 |
+| 庞 | U+5E9E | 巨 | U+5DE8 | 1 |
+| 丑 | U+4E11 | 醜 | U+919C | 1 |
+| 懂 | U+61C2 | 解 | U+89E3 | 1 |
+| 阔 | U+9614 | 闊 | U+95CA | 1 |
+| 谍 | U+8C0D | 諜 | U+8ADC | 1 |
+| 帅 | U+5E05 | 帥 | U+5E25 | 1 |
+| 揽 | U+63FD | 攬 | U+652C | 1 |
+| 晓 | U+6653 | 曉 | U+66C9 | 1 |
+| 摄 | U+6444 | 攝 | U+651D | 1 |
+| 佣 | U+4F63 | 傭 | U+50AD | 1 |
+| 孙 | U+5B59 | 孫 | U+5B6B | 1 |
+| 谕 | U+8C15 | 諭 | U+8AED | 1 |
+| 馆 | U+9986 | 館 | U+9928 | 1 |
+| 鹦 | U+9E66 | 鸚 | U+9E1A | 1 |
+| 鹉 | U+9E49 | 鵡 | U+9D61 | 1 |
+| 绘 | U+7ED8 | 繪 | U+7E6A | 1 |
+| 饰 | U+9970 | 飾 | U+98FE | 1 |
+| 峦 | U+5CE6 | 巒 | U+5DD2 | 1 |
+| 耸 | U+8038 | 聳 | U+8073 | 1 |
+| 荣 | U+8363 | 榮 | U+69AE | 1 |
+| 储 | U+50A8 | 儲 | U+5132 | 1 |
+| 货 | U+8D27 | 貨 | U+8CA8 | 1 |
+| 胜 | U+80DC | 勝 | U+52DD | 1 |
+| 鹫 | U+9E6B | 鷲 | U+9DF2 | 1 |
+| 闹 | U+95F9 | 鬧 | U+9B27 | 1 |
+| 衔 | U+8854 | 銜 | U+929C | 1 |
+| 狮 | U+72EE | 獅 | U+7345 | 1 |
+| 盘 | U+76D8 | 盤 | U+76E4 | 1 |
+| 摹 | U+6479 | 模 | U+6A21 | 1 |
+| 锋 | U+950B | 鋒 | U+92D2 | 1 |
+| 镐 | U+9550 | 鎬 | U+93AC | 1 |
+| 逊 | U+900A | 遜 | U+905C | 1 |
+| 鸳 | U+9E33 | 鴛 | U+9D1B | 1 |
+| 鸯 | U+9E2F | 鴦 | U+9D26 | 1 |
+| 绫 | U+7EEB | 綾 | U+7DBE | 1 |
+| 鹩 | U+9E69 | 鷯 | U+9DEF | 1 |
+| 腻 | U+817B | 膩 | U+81A9 | 1 |
+| 鹪 | U+9E6A | 鷦 | U+9DE6 | 1 |
+| 钢 | U+94A2 | 鋼 | U+92FC | 1 |
+| 鹈 | U+9E48 | 鵜 | U+9D5C | 1 |
+| 镂 | U+9542 | 鏤 | U+93E4 | 1 |
+| 犷 | U+72B7 | 豪 | U+8C6A | 1 |
+| 挂 | U+6302 | 掛 | U+639B | 1 |
+| 捆 | U+6346 | 束 | U+675F | 1 |
+| 绢 | U+7EE2 | 絹 | U+7D79 | 1 |
+| 喱 | U+55B1 | レ | U+30EC | 1 |
+| 顿 | U+987F | 頓 | U+9813 | 1 |
+| 馅 | U+9985 | 餡 | U+9921 | 1 |
+| 轿 | U+8F7F | 轎 | U+8F4E | 1 |
+| 篮 | U+7BEE | 籃 | U+7C43 | 1 |
+| 垒 | U+5792 | 壘 | U+58D8 | 1 |
+| 艰 | U+8270 | 艱 | U+8271 | 1 |
+| 逻 | U+903B | 邏 | U+908F | 1 |
+| 辑 | U+8F91 | 輯 | U+8F2F | 1 |
+| 诗 | U+8BD7 | 詩 | U+8A69 | 1 |
+| 懒 | U+61D2 | 懶 | U+61F6 | 1 |
+| 苍 | U+82CD | 蒼 | U+84BC | 1 |
+| 罢 | U+7F62 | 罷 | U+7F77 | 1 |
+| 狈 | U+72C8 | 狽 | U+72FD | 1 |
+| 跑 | U+8DD1 | 走 | U+8D70 | 1 |
+| 擊 | U+64CA | 撃 | U+6483 | 1 |
+| 污 | U+6C61 | 汚 | U+6C5A | 1 |
+| 嗯 | U+55EF | うん | U+3046 U+3093 | 1 |
+| 說 | U+8AAA | 説 | U+8AAC | 1 |
+| 剝 | U+525D | 剥 | U+5265 | 1 |
+| 秽 | U+79FD | 穢 | U+7A62 | 1 |
+| 审 | U+5BA1 | 審 | U+5BE9 | 1 |
+| 扯 | U+626F | 引 | U+5F15 | 1 |
+| 蚀 | U+8680 | 蝕 | U+8755 | 1 |
+| 劳 | U+52B3 | 勞 | U+52DE | 1 |
+| 谅 | U+8C05 | 諒 | U+8AD2 | 1 |
+| 腾 | U+817E | 騰 | U+9A30 | 1 |
+| 贬 | U+8D2C | 貶 | U+8CB6 | 1 |
+| 奋 | U+594B | 奮 | U+596E | 1 |
+| 谢 | U+8C22 | 謝 | U+8B1D | 1 |
+| 胧 | U+80E7 | 朧 | U+6727 | 1 |
+| 厕 | U+5395 | 廁 | U+5EC1 | 1 |
+| 俱 | U+4FF1 | 倶 | U+5036 | 1 |
+| 伟 | U+4F1F | 偉 | U+5049 | 1 |
+| 劝 | U+529D | 勸 | U+52F8 | 1 |
+| 捡 | U+6361 | 拾 | U+62FE | 1 |
+| 饱 | U+9971 | 飽 | U+98FD | 1 |
+| 阖 | U+9616 | 闔 | U+95D4 | 1 |
+| 您 | U+60A8 | 汝 | U+6C5D | 1 |
+
+## 五、文件构成
+- 图片 .png：65
+- 脚本/场景/UI.csv：4
+- 脚本/场景/UI.func：3
+- 脚本/场景/UI.ks：3
+- 脚本/场景/UI.tjs：6
+- 解说正文 NNN_x_*.txt：190
+
+## 六、严格 JIS X 0208 合规自检
+判定法：把磁盘上的**原始字节**直接按严格 `shift_jis` 解码——解得开即每个字节序列都在 JIS X 0208 内有定义（cp932 解码会额外「成功」的 NEC/IBM 扩展区不在此列）。
+
+- 文本／脚本文件按严格 `shift_jis` 解码：**206 / 206 全部通过**
+- 文件名逐字落于 JIS X 0208：**通过（0 个越界）**
+- 字节往返（`decode('shift_jis').encode('shift_jis')`）：**完全一致**
+
+## 七、标题按钮名还原（仅本版）
+来源：根目录 `title.csv`（原版 UI 定义，UTF-8）。只还原「原件中为日文」的 6 个名字；`cg` / `bgm` 原件本就是 ASCII，`bgm2` / `xanadu` 为补丁新增按钮，均未改动。
+| 文件 | 改前 | 改后 | 位置数 |
+|---|---|---|---|
+| `title.csv` | `Scene` | `シーン` | 5 |
+| `title.csv` | `background` | `背景(デフォルト)` | 3 |
+| `title.csv` | `hachime` | `はじめ` | 5 |
+| `title.csv` | `owari` | `終了` | 5 |
+| `title.csv` | `setting` | `設定` | 5 |
+| `title.csv` | `tsuduki` | `つづき` | 5 |
+| `title.func` | `Scene` | `シーン` | 2 |
+| `title.func` | `background` | `背景(デフォルト)` | 1 |
+| `title.func` | `hachime` | `はじめ` | 2 |
+| `title.func` | `owari` | `終了` | 3 |
+| `title.func` | `setting` | `設定` | 2 |
+| `title.func` | `tsuduki` | `つづき` | 2 |
+</code></pre>
+</details>
+
+<h2 class="ap-h2" id="krz-enc">KRZ 兜底编码：UTF-8 + CSV/func 用 GB2312</h2>
+<p class="ap-p">当 exe 文件说明为 <code>TVP(KIRIKIRI) Z core / Scripting Platform for Win32</code>（Kirikiri Z）且默认 UTF-16LE 不适用、需要另一个兜底时使用本节。它不是默认方案，也不要和 UTF-16LE / SJIS 混用。</p>
+<div class="ap-alert"><b>KRZ 编码口径：</b>文本脚本 / TXT 等正文文件用 <b>UTF-8</b>；<code>*.csv</code> 与 <code>*.func</code> 单独用 <b>GB2312</b>。这是 KRZ 的兜底方案，同一补丁里不要一部分 UTF-16LE、一部分 UTF-8。</div>
+<ul class="ap-list">
+  <li><b>先确认引擎：</b>用上一节 exe 文件说明匹配 <code>TVP(KIRIKIRI) Z core</code>；读不到就问用户看 exe 属性，不猜。</li>
+  <li><b>文本 / TXT / TJS / KS：</b>输出 UTF-8；不要带 UTF-16LE BOM。</li>
+  <li><b>CSV 与 func：</b><code>title.csv</code>、<code>xanadu_index.csv</code>、<code>xanadu_word.csv</code>、<code>!xanadu.csv</code> 和所有 <code>*.func</code> 用 GB2312。</li>
+  <li><b>索引引用一致：</b>TXT 文件名与 <code>!xanadu.csv</code> 引用逐字一致；转换后分别按 UTF-8 与 GB2312 严格解码自检。</li>
+  <li><b>按钮名照常处理：</b>默认仍用日语本名；只有基线 title.csv 里真的出现 hachime / setting 等英文键名时才按 krz 对照表还原。</li>
+</ul>
+
+<h2 class="ap-h2" id="pack">封包 patch2.xp3 与 Kirikiri 补丁机制</h2>
+<p class="ap-p">Kirikiri 在启动时按固定顺序寻找补丁包：先 <code>patch.xp3</code>，再依次 <code>patch2.xp3</code>、<code>patch3.xp3</code>、<code>patch4.xp3</code>…… 数字越大，同名文件优先级越高。搜索有一个关键限制：</p>
+<ul class="ap-list">
+  <li>它是<b>连续</b>搜索的。一旦某个编号不存在，就停止，后面的都不读。</li>
+  <li>所以只有 <code>patch.xp3</code> 和 <code>patch3.xp3</code> 时，<code>patch3.xp3</code> 完全不生效。</li>
+  <li>本游戏原版已经带 <code>patch.xp3</code>，因此新包必须从 <b>patch2.xp3</b> 开始；若已占用则顺延，中间不能跳号。</li>
+  <li>补丁包内部必须<b>平铺</b>，不能有子文件夹。Kirikiri 的 patch 归档不支持补丁内子目录。</li>
+  <li>不要动原 <code>patch.xp3</code> 和 <code>data.xp3</code>。新补丁只做覆盖与新增。</li>
+</ul>
+<h3 class="ap-h3" id="unpack">可选：用 GARBro 手动解包 xp3（让 AI 读到真实文件）</h3>
+<p class="ap-p">普通用户只有 <code>data.xp3</code> / <code>patch.xp3</code> 时，AI 通常读不到 xp3 内部。若你愿意让 AI 按真实基线处理，而不是默认假设汉化版，可以自己用 GARBro 解包到一个<b>新建的临时文件夹</b>，再把临时目录路径告诉 AI。<b>不要解到游戏根目录，也不要修改或删除原 xp3。</b></p>
+<div class="ap-note"><b>解包步骤（用户手动操作）：</b>
+<ol class="ap-steps">
+  <li>先新建一个独立临时文件夹（例如 <code>unpack_check/</code>）。通常先解 <code>data.xp3</code>；若已有 <code>patch.xp3</code> / <code>patchN.xp3</code>，按编号从低到高解到同一临时目录，让高编号文件覆盖低编号，模拟游戏实际生效结果。</li>
+  <li>在 GARBro 里<b>双击对应的 xp3 包体</b>，加密方式：<b>没有加密</b>。</li>
+  <li>进入 xp3 包体后，<b>选择要提取的文件或按 Ctrl+A 全选</b>。</li>
+  <li><b>右键 → 选择输出路径</b>（只有有的选项才需要参考）。</li>
+  <li>若出现「将图片另存为」：选 <b>保持原样</b>；若出现「将音频转换为常规格式」：<b>不勾选</b>。</li>
+  <li>只判断基线时，至少提取 <code>title.csv</code>、<code>title.func</code>、<code>title.ks</code>、<code>custom.ks</code> 与已有的 <code>soundmode*.ks</code>；要完整检查就全选。解包完成后把临时目录路径发给 AI，AI 即可按明文文件探测，不再猜 xp3 内容。</li>
+</ol>
+GARBro 官方下载：<a href="https://github.com/morkt/GARbro/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>。解包只是为了读取基线，最终补丁仍然只在新建的 <code>patchN</code> 文件夹里制作，封包仍由你本人手动完成。</div>
+
+<p class="ap-p">打包动作本身：把补丁文件夹里的全部文件（平铺）交给 XP3 打包工具，产物命名 <code>patch2.xp3</code>，放到与游戏 exe 同一层。不要把补丁文件夹本身打进去。</p>
+<div class="ap-note"><b>这一步必须由你本人手动完成：</b>封包不是文件准备的一部分，AI 无法精确打开和点击 GARBro，也不应声称已经替你封包。两套提示词都会要求 AI 在最终对话框里把下面这段完整发给你，由你照着手动操作。还没有 GARBro 的话，请从官方发布页下载：<a href="https://github.com/morkt/GARbro/releases/latest" target="_blank" rel="noopener">GARBro 官方下载（GitHub Releases）</a>；项目主页：<a href="https://github.com/morkt/GARbro" target="_blank" rel="noopener">morkt/GARbro</a>。<br><b>用 GARBro 打包（步骤固定，照做即可）：</b>
+<ol class="ap-steps">
+  <li><b>先双击进入 patchN 文件夹内部</b>（不要停在上一级、更不要选文件夹本身），在文件夹里按 <b>Ctrl+A 全选全部文件</b>，右键 →「创建压缩文件」。</li>
+  <li>若弹出「xx 文件已打开，无法执行」，说明该文件正被 GARBro 预览占用——点击 GARBro <b>最上方的「…」</b>，让它不再显示任何文件，再重试即可。</li>
+  <li>模式选择：<b>压缩文件格式 = XP3</b>。</li>
+  <li>压缩选项：<b>版本 = 2</b>；<b>压缩目录 = 勾选</b>；<b>压缩内容 = 不勾选</b>；<b>保持目录结构 = 勾选</b>；<b>加密方式 = 没有加密</b>。</li>
+  <li>产物命名 <code>patch2.xp3</code>（已占用就顺延 patch3、patch4……，不跳号；若确认已有 <code>patch2.xp3</code> 是旧词典补丁，可备份后覆盖同名，或保留旧包顺延 <code>patch3.xp3</code>；未知补丁一律顺延），放到游戏根目录，和官方 <code>patch.xp3</code> 同一层。</li>
+  <li><b>打包后自检：</b>用 GARBro 重新打开生成的 <code>patchN.xp3</code>，确认能列出全部文件、文件数与 <code>patchN</code> 文件夹一致、包内没有子文件夹、没有 0 字节文件。</li>
+</ol>
+上述设定由 GARBro 直接产出 Kirikiri2 可识别的 XP3；AI 无法替你操作图形界面，也不会声称已封包，所以两套提示词都会在完成全部文件准备后，把这段步骤作为最终回复发到对话框，由你本人照做。</div>
+
+<h3 class="ap-h3" id="update">更新已有补丁与失败回滚</h3>
+<ul class="ap-list">
+  <li><b>未知补丁一律顺延：</b>根目录已有 patchN.xp3（N≥2）但不确定是谁的包时，按原规则用下一个连续编号（如已有 patch2 就用 patch3），不能跳号，也不能覆盖未知补丁。</li>
+  <li><b>更新自己上一版词典补丁：</b>先备份旧包，再二选一：<b>保留旧包、顺延 patch3.xp3</b>（推荐，新包需包含完整词典文件，回退只需删新包）；或<b>备份后覆盖同名 patch2.xp3</b>（仅限确认它就是自己的功能相同旧版）。</li>
+  <li><b>操作前备份：</b>把现有 <code>patch2.xp3</code> / <code>patchN.xp3</code> 复制到游戏目录外的备份文件夹；永远不要修改或删除官方 <code>patch.xp3</code>、<code>data.xp3</code> 和官方 <code>*.xp3.sig</code>。</li>
+  <li><b>回滚：</b>游戏异常时，先删除或移走新生成的 <code>patchN.xp3</code>，并确认剩余编号连续（例如只留 <code>patch.xp3</code>，或 <code>patch.xp3</code> + <code>patch2.xp3</code>）；不要通过改名制造跳号。</li>
+  <li><b>回滚后仍异常：</b>说明问题可能不在新补丁，或原文件/存档已被误动；先用备份恢复原始文件，再重新按验收清单排查，不要反复覆盖原文件。</li>
+</ul>
+
+<h2 class="ap-h2" id="pitfall">常见坑与排查</h2>
+<table class="ap-table">
+  <tr><th>现象</th><th>最可能原因</th></tr>
+  <tr><td>补丁完全没生效</td><td>编号跳号（缺 patch2 直接放 patch3）；或补丁放进子目录而非游戏根目录</td></tr>
+  <tr><td>词典入口能开，索引全空</td><td><code>!xanadu.csv</code> 三列带了前导 Tab，引擎读到制表符，key 取不到</td></tr>
+  <tr><td>点词条右侧正文空白</td><td>同上，text 列带 Tab 导致文件名解析失败</td></tr>
+  <tr><td>整段正文消失，只剩后半个词</td><td>注音用了逗号 <code>[汉字,假名]</code>，词典页不认，标签被当未知标签丢弃</td></tr>
+  <tr><td>中文显示为豆腐块</td><td>默认方案下生成了 SJIS / cp932 版本，或 KRZ 兜底混用了编码；改回 UTF-16LE + BOM（KRZ 兜底则是文本 UTF-8 + CSV/func GB2312）</td></tr>
+  <tr><td>标题菜单按钮名是 hachime / setting 这类英文</td><td>多半是 krz 移植版（移植到 krz 时把日语键名临时改成了英文）；按对照表还原成日语原名（hachime=はじめ、setting=設定…）。非 krz 用户一般不会遇到</td></tr>
+  <tr><td>按钮名变成「偼偠傔」这种乱码假名</td><td>按 GB18030 解了 cp932 文件；改用 cp932 解码即得到正确的「はじめ」，不要照乱码写回</td></tr>
+  <tr><td>文件内容是乱码</td><td>默认方案下文件头没有 <code>FF FE</code>，或写成了 UTF-8 / UTF-16-BE；若确认走 KRZ 兜底，按文本 UTF-8、CSV/func GB2312 分别核对，不要混用</td></tr>
+  <tr><td>图片丢失</td><td>PNG 被转码或放进了子目录；PNG 必须原样复制并平铺</td></tr>
+  <tr><td>词典界面打不开，提示找不到画像 / 图层加载失败</td><td>某个 <code>file,</code> 行的图片资源名没有对应 PNG；按「UI 图片」一节补占位图，且不要给原版按钮生成占位图</td></tr>
+  <tr><td>原版按钮变成灰色占位图</td><td>给原版按钮生成了同名占位 PNG，被高编号补丁优先读到；删掉这些占位图，只保留词典专用资源</td></tr>
+  <tr><td>启动黑屏 / 闪退</td><td>补丁编号跳号、包内带子文件夹、编码与引擎不匹配；先看游戏目录的 <code>error.log</code> / 窗口报错并截图，确认原 <code>patch.xp3</code>、<code>data.xp3</code> 未被改动</td></tr>
+  <tr><td>点「用语词典」立刻报错</td><td><code>title.ks</code> / <code>custom.ks</code> / <code>title.func</code> 里照抄了用户目录不存在的跳转（soundmode2 / bgm2 等），或缺 PNG；删掉不存在目标并按规则补图</td></tr>
+  <tr><td>标题菜单错位 / 按钮重叠 / 掉出画面</td><td>照抄了补丁版 9 按钮坐标；按原版 7 按钮或汉化版 9 按钮基线只增量追加 xanadu，并检查 y+95 不超过 720</td></tr>
+  <tr><td>KRZ 下正文或界面乱码</td><td>没有走 KRZ 兜底编码：文本 / TJS / KS / TXT 应为 UTF-8，CSV 与 func 应为 GB2312；不要混入 UTF-16LE / SJIS</td></tr>
+</table>
+<div class="ap-alert"><b>排查顺序：</b>先确认补丁编号连续且放在游戏根目录 → 再看游戏报错 / <code>error.log</code> 和截图 → 检查编码、CSV 前导 Tab、缺图 → 检查是否引用了不存在的场景/文件 → 最后才检查网页转换内容。不要一上来反复重打包或覆盖原始文件。</div>
+
+<h2 class="ap-h2" id="verify">验收清单</h2>
+<ul class="ap-check">
+  <li><b>默认 UTF-16LE：</b>随机抽查 3 个词条 TXT，以及 3 个 tjs / ks / csv / func，文件头都是 <code>FF FE</code></li>
+  <li><b>SJIS 应急：</b>严格 <code>shift_jis</code> 解码通过，文件名零越界，字节往返一致</li>
+  <li><b>KRZ 兜底：</b>TXT / TJS / KS 按 UTF-8 解码通过，CSV 与 func 按 GB2312 解码通过；没有混入 UTF-16LE / SJIS</li>
+  <li>词条 TXT 数 = 网页词条数 = <code>!xanadu.csv</code> 数据行数，不多不少</li>
+  <li><code>!xanadu.csv</code> 每一行都能对上一个真实存在的 TXT 文件；无前导 Tab、无占位样例行</li>
+  <li>所有 <code>file,</code> 行引用的图片都能找到同名 PNG，一个不少；原版按钮没有被人为占位图覆盖</li>
+  <li>补丁文件夹内没有任何子文件夹；PNG 原样平铺</li>
+  <li>GARBro 能重新打开 <code>patchN.xp3</code>，包内文件数 = <code>patchN</code> 文件夹文件数，无子文件夹、无 0 字节文件</li>
+  <li>包内搜索不到 <code>soundmode2</code> / <code>bgm2</code> 等不属于本词典的跳转</li>
+  <li>补丁命名从 <code>patch2.xp3</code> 开始且连续不跳号；未知旧补丁未被覆盖</li>
+  <li>原 <code>patch.xp3</code>、<code>data.xp3</code> 与官方 <code>*.xp3.sig</code> 未被修改（对比大小/修改时间或哈希）</li>
+  <li>启动游戏后标题菜单出现「用语词典」入口；无黑屏/闪退；有问题时已查看 <code>error.log</code> / 报错截图</li>
+  <li>十二个分类页签齐全，任取三条词条正文可读</li>
+  <li>注音正常显示，中文不是豆腐块；长词条/歌词页能正常换行与滚动</li>
+  <li>按当前环境验证：原正版 7 按钮 / 汉化版 9 按钮 / KRZ / 只有 xp3 默认回退（至少覆盖用户实际环境）</li>
+</ul>
+<p class="ap-note">以上全部通过，才算本次网页更新成功同步进游戏。任何一项失败，先查补丁编号、编码、CSV 前导 Tab 与缺图；回滚方式见「更新已有补丁与失败回滚」。</p>
+
+<h2 class="ap-h2" id="sources">附录：完整源码</h2>
+<p class="ap-p">以下 15 个文件就是补丁实际用到的 tjs / ks / csv / func 完整源码，附录版均已按 UTF-16LE + BOM 保存。默认全部收起，点文件名展开，可一键复制。无源码用户可直接把这些内容交给 AI；有源码用户只需对照覆盖对应文件。若走 KRZ 兜底，不要原样复制，按 <a href="#krz-enc">KRZ 兜底编码</a> 把文本/TJS/KS 转 UTF-8、CSV 与 func 转 GB2312。</p>
+<h3 class="ap-h3" id="src-core">核心：词典与界面逻辑</h3>
+<details class="code-box">
+<summary><span class="cb-name">encyclopedia.tjs</span><span class="cb-meta">311 行 · 18394 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>// 百科事典用
+
+class Encyclopedia {
+	var _ident;
+	var _map = %[], _names = [], _index = %[];
+	var _regexps;
+	var _Static = global.Encyclopedia;
+
+	function Encyclopedia(storage, utf8 = false, ident = ":") {
+		_ident = ident;
+		if (ident.length != 1) throw new Exception("ident文字が不正です");
+		makeKeys();
+		var csv = new CSVParser(this);
+		csv.parseStorage(storage, utf8);
+		invalidate csv;
+		makeIndex();
+	}
+	function makeKeys() {
+		var km = _Static.keymap, kn = _Static.keynames;
+		if (km === void) {
+			var k = _Static.keys;
+			km = %[];
+			for (var i = 0; i &lt; kn.count; i++) {
+				var key = kn[i], str = k[key];
+				for (var j = 0; j &lt; str.length; j++) km[str.charAt(j)] = key;
+			}
+			with (_Static) {
+				.keymap   = km;
+				.keynames = kn;
+			}
+		}
+	}
+	function _sortIndex(a, b) {
+		return _map[a].read &lt; _map[b].read;
+	}
+	function makeIndex() {
+		_names.sort(_sortIndex, true) if (!_Static.disableSortIndex);
+		var km = _Static.keymap, kn = _Static.keynames;
+		for (var i = 0; i &lt; kn.count; i++) _index[kn[i]] = [];
+		for (var i = 0; i &lt; _names.count; i++) {
+			with (_map[names[i]]) if (.key != "") _index[.key].add(.word);
+		}
+	}
+	function doLine(columns, lineNo) {
+		if (columns.count &gt; 0 &amp;&amp; columns[0].charAt(0) != '#') {
+			var val = %[
+			word: columns[0],
+			read: columns[1],
+			text: columns[2] ];
+			with (val) {
+				if (.word.indexOf("*") &gt; 0) {
+					.word = .word.split("*")[0];
+					.norepl = true;
+				}
+				if (.word.indexOf("|") &gt; 0) {
+					var div = .word.split("|");
+					.word = div[0];
+					div.erase(0);
+					.ruby = div.join(",");
+				}
+				if (.read != "") {
+					var key = .read.charAt(0);
+					if (key == "=" || key == "＝") { // エイリアスチェック
+						.alias = .read.substr(1);
+					} else {
+						.key = (key != "") ? _Static.keymap[key] : void;
+					}
+				}
+				_map[.word] = val;
+				_names.add(.word);
+			}
+		}
+	}
+	property ident { getter { return _ident; } }
+	property map   { getter { return _map; } }
+	property names { getter { return _names; } }
+	property regexps { getter {
+		if (_regexps === void) {
+			_regexps = %[];
+			var chk = new RegExp(_Static.invalids);
+			for (var i = 0; i &lt; _names.count; i++)
+				if (chk.test(_names[i])) throw new Exception("単語に不正な記号が含まれています", "Encyclopedia");
+			invalidate chk;
+			with (_regexps) {
+				var repls = [];
+				for (var i = 0; i &lt; _names.count; i++) {
+					with (_map[names[i]]) if (!.norepl) repls.add(.word);
+				}
+				.words = new RegExp("("+repls.join("|")+")", "gi");
+				.pedia = new RegExp(@"\\[\\${_ident}([^\\]\\${_ident}]+)${_ident}?\\]", "g"); // [:{^:]}+:?]
+				.tags  = new RegExp(@"(\\[[^\\]]*\\])", "g");
+			}
+		}
+		return _regexps;
+	} }
+	function _pediaRemove(match) {
+		var word = match[1];
+		var spos = word.indexOf("/"), ppos = word.indexOf("|");
+		if (spos &gt;= 0) word = (ppos &gt;= 0 &amp;&amp; ppos &gt; spos) ? word.substr(spos+1, ppos-spos-1) : word.substr(spos+1);
+		return word;
+	}
+	function _pediaAdd(   match) {
+		var word = match[1], info;
+		if (word == "" || (info = _map[word]) === void) return word;
+		with (info) {
+			word = .alias + "/" + word if (.alias !="");
+			word += "|"+.ruby if (.ruby  !="");
+			word += _ident    if (.read == "");
+		}
+		return @"[${_ident}${word}]";
+	}
+
+	function replace(text) {
+		with (regexps) {
+			text = .pedia.replace(text, _pediaRemove);
+			var div = text.split(.tags);
+			for (var i = 0, cnt = div.count; i &lt; cnt; i+=2)
+				div[i] = .words.replace(div[i], _pediaAdd);
+			text = div.join("");
+		}
+		return text;
+	}
+}
+with (Encyclopedia) {
+	.disableSortIndex = false;
+	.invalids = "(\\(|\\||\\)|\\.|\\*|\\[|\\]|\\/|\\\\\\:)";
+	.keymap = void;
+	.keynames = [ "A", "K", "S", "T", "N", "H", "M", "Y", "R", "W" ];
+	.keys =
+		%[
+		A:"あいうえおぁぃぅぇぉアイウエオァィゥェォ",
+		K:"かきくけこがぎぐげごカキクケコガギグゲゴ",
+		S:"さしすせそざじずぜぞサシスセソザジズゼゾ",
+		T:"たちつてとだぢづでどタチツテトダヂヅデド",
+		N:"なにぬねのナニヌネノ",
+		H:"はひふへほばびぶべぼぱぴぷぺぽハヒフヘホバビブベボパピプペポ",
+		M:"まみむめもマミムメモ",
+		Y:"やゐゆゑよゃゅょヤヰユヱヨャュョ",
+		R:"らりるれろラリルレロ",
+		W:"わをんワヲン"
+			];
+}
+
+class EncyclopediaPluginsBase extends KAGPlugin {
+	var _pedia;
+	var _color;
+	function EncyclopediaPluginsBase(col, *) {
+		_pedia = new Encyclopedia(*);
+		_color = col;
+	}
+	function finalize() {
+		invalidate _pedia if (_pedia !== void);
+	}
+	// 不明コマンドハンドラ
+	function onUnknown(tag, elm) {
+		// elm を必ず渡す：派生クラス（lass_xanadu.tjs の
+		// CustomEncyclopediaPluginsBase）はタグ属性の展開に elm を必要とする。
+		var pedia = checkPediaTag(tag, elm);
+		if (pedia === void) return void;
+		if (pedia === null) return 0;
+		with (pedia) return onPediaTag(.text, .info, elm);
+	}
+	/**
+	 * 辞書単語用の特殊タグかどうかチェック
+	 * @param  tag タグ文字
+	 * @return
+	 *   void : 対象外タグ
+	 *   null : 対象タグだが表示文字なし
+	 *   %[ text:表示単語, info:リンク情報(リンクなしならvoid) ] : 対象タグ
+	 */
+	function checkPediaTag(tag) {
+		// 先頭が":"以外は無視
+		if (tag.charAt(0) !== _pedia.ident) return void;
+		// 頭の":"または "::" を取り除く
+		var info, word =  tag.substr(1), enlink = true;
+		word = word.substr(1) if (word.charAt(0) === _pedia.ident);
+		// [:] または [::] なら区切り用（表示文字なし）
+		if (word.length == 0) return null;
+		if (word.charAt(word.length-1) === _pedia.ident) {
+			// 末尾に ":" ならリンクなしで素通しの通常文字表示処理
+			word = word.substr(0, word.length-1);
+			enlink = false;
+		}
+
+		var text = word;
+		// 表記を変更するチェック
+		var spos = word.indexOf("/"), ppos = word.indexOf("|");
+		if (    spos &gt;= 0 || ppos &gt;= 0) {
+			if (spos &gt;= 0 &amp;&amp; ppos &gt;= 0) {
+				// "/" かつ "|" 指定
+				if (spos &lt; ppos) { // "/"が先
+					text = word.substr(spos+1);
+					word = word.substr(0, spos);
+				} else { // "|"が先
+					text = word.substr(spos+1) + word.substr(ppos, spos-ppos);
+					word = word.substr(0, ppos);
+				}
+			} else if (ppos &gt;= 0) {
+				// "|"のみ
+				word = word.substr(0, ppos);
+			} else {
+				// "/"のみ
+				text = word.substr(spos+1);
+				word = word.substr(0, spos);
+			}
+		}
+		dm("checkPediaTag", text, word);
+
+		// 単語情報を取得
+		return %[ info:enlink &amp;&amp; canLink(word) ? _pedia.map[word] : void, text:text ];
+	}
+	// リンクするかどうか判定
+	function canLink(word) { return true; }
+	// 単語の既読有無チェック
+	function isSeen(word) { return true; }
+	// 辞書専用ルビ判定
+	// 辞書データのルビは "|" 区切り（例：[氏子|うじこ]）。
+	// まず "|" で判定し、無ければゲーム標準の checkRubyTag に委ねる。
+	function checkRubyTagPedia(text) {
+		var p = text.indexOf("|");
+		if (p &gt; 0) return kag.extractRubyTag(text.substring(0, p), text.substring(p+1));
+		return kag.checkRubyTag(text);
+	}
+	function onPediaTag(text, info, elm, checkSeen = true, addTag = kag.addTag) {
+		// 行頭名前判定
+		checkName();
+		// 未読なら強制でリンクなし
+		if (info !== void &amp;&amp; checkSeen &amp;&amp; !isSeen(info.word)) info = void;
+		// 先頭
+		if (info !== void) {
+			addTag("font", %[ color: _color ]) if (_color !== void);
+			addTag("link", getLink(info));
+		}
+		// ルビ展開
+		// 辞書データのルビは "|" 区切り（例：[氏子|うじこ]）。
+		// ※ かつては RubySplitNormal をグローバルに "|" へ書き換えていたが、
+		//    RubySplitNormal は KAGWindow のクラス変数（ゲーム全体で共有）なので、
+		//    辞書を開くと本編の "," ルビ（[佳城,かいじょう] 等）が解析できなくなり
+		//    「未知のコマンド」で大量に落ちる。よって辞書側は自前で "|" を処理する。
+		var noruby = true;
+		var rb = checkRubyTagPedia(text);
+		if (rb !== void) {
+			for (var i = 0; i &lt; rb.length; i++) {
+				addTag("ruby", %[ text:rb.ruby[i] ]) if (rb.ruby[i] != "");
+				addTag("ch",   %[ text:rb.text[i] ]);
+			}
+			noruby = false;
+		}
+		// 通常文字処理
+		if (noruby)
+			for (var i = 0; i &lt; text.length; i++)
+				addTag("ch", %[ text: text.charAt(i) ]);
+		// 末尾
+		if (info !== void) {
+			addTag("endlink");
+			addTag("font", %[ color: "default" ]) if (_color !== void);
+		}
+		//if (info !== void) with (info) dm("onPediaTag", text, .word, .read, .text);
+		return 0;
+	}
+	function checkName()      { kag.checkName(kag.conductor); }
+	function extractRubyTag() { return kag.extractRubyTag(...);    }
+	function getLink(info) {
+		return %[
+		hint:  info.text,
+		opacity: 0
+			];
+	}
+}
+
+// デフォルトのプラグイン
+// 必要に応じて EncyclopediaPluginsBase を継承し EncyclopediaPlugins を上書き
+global.EncyclopediaPlugins = EncyclopediaPluginsBase;
+
+
+
+// 辞書変換ツールからも呼ばれるので addKagHandler の有無をチェック
+if (typeof global.addKagHandler !== "undefined") {
+	addKagHandler("encyclopedia", function(elm) {
+		var name = elm.name, storage = elm.storage, col;
+		name = "encyclopedia"   if (name === void);
+		storage = name + ".csv" if (storage === void);
+		col  = +elm.color       if (elm.color !== void);
+
+		invalidate global[name] if (typeof global[name] == "Object" &amp;&amp; global[name] instanceof "EncyclopediaPlugins");
+		var inst= new EncyclopediaPlugins(col, storage, elm.utf8, elm.ident);
+		global[name] = EncyclopediaPluginsBase.lastInstance = inst;
+		addPlugin(inst);
+
+		// ルビ展開用文字を変更
+		// ※ RubySplitNormal は KAGWindow のクラス変数（ゲーム全体で共有）なので、
+		//    ここで "|" に書き換えると本編の "," ルビが解析不能になり
+		//    「未知のコマンド」が大量発生する。明示指定 (rubysplit=) がある場合のみ変更する。
+		RubySplitNormal = elm.rubysplit if (elm.rubysplit != "");
+
+		// 辞書タグ（ident）で始まるタグはルビ扱いしない
+		this.RubySplitIgnore = inst._pedia.ident;
+		this.checkRubyTag = (this.hackCheckRubyTag incontextof this);
+
+		return 0;
+	}, true);
+
+	// 通常ルビ展開を置き換え
+	with (KAGWindow) {
+		.origCheckRubyTag = .checkRubyTag;
+		.hackCheckRubyTag = function(tag) {
+			return (tag.charAt(0) == this.RubySplitIgnore) ? void : origCheckRubyTag(...);
+		} incontextof null;
+	}
+}
+
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">lass_xanadu.tjs</span><span class="cb-meta">752 行 · 44616 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>property PediaColorConfig {
+	getter { return SystemConfig.xanaduColors; }
+}
+with (Encyclopedia) {
+	.disableSortIndex = true;
+	.invalids = "(\\(|\\||\\)|\\.|\\*|\\[|\\]|\\/|\\\\|\\:|\\{|\\})";
+	// 中国語キーワード用の分類索引（12 分類、タブ順＝setPage 順）
+	.keynames = ["规","歌","世","神","祭","人","家","场","学","宝","食","杂"];
+	.keys = %[
+		规:"规", 歌:"歌", 世:"世", 神:"神", 祭:"祭",
+		人:"人", 家:"家", 场:"场", 学:"学", 宝:"宝", 食:"食", 杂:"杂"
+		];
+}
+
+// リンクマウスオーバーをアンダーラインに変更
+MessageLayer.drawHighlight = function(layer, linkn, i, x, y, w, h, color, opacity) {
+	var lw = 4; //ラインの幅
+	with (layer) {
+		// サイズ拡張
+		if (i == 0) {
+			.imageHeight += lw;
+			.setSizeToImageSize();
+			.baseLeft = .left;
+			.baseTop  = .top;
+			.left += .parent.imageLeft if (.parent.imageLeft &lt; 0);
+			.top  += .parent.imageTop  if (.parent.imageTop  &lt; 0);
+		}
+		// ハイライト塗りつぶし処理
+		.colorRect(x - .baseLeft, y - .baseTop + h, w, lw, color, opacity);
+	}
+};
+
+
+class        CustomEncyclopediaPluginsBase extends EncyclopediaPluginsBase {
+	function CustomEncyclopediaPluginsBase { super.EncyclopediaPluginsBase(...); }
+	function finalize { super.finalize(...); }
+
+	function checkPediaTag(tag, elm) {
+		// 基底 EncyclopediaPluginsBase.onUnknown() は checkPediaTag(tag) と
+		// 第2引数なしで呼ぶため、elm が void の場合がある。
+		// void のまま elm.text を参照すると例外になるので、その場合は
+		// タグ名のみを渡して基底の判定に委ねる。
+		if (elm === void) return super.checkPediaTag(tag);
+		if (elm.text != "") {
+			tag = _pedia.ident + elm.text;
+		} else {
+			if (elm.taglist !== void) {
+				var list = elm.taglist;
+				for (var i = 1; i &lt; list.count; i++) {
+					var item = list[i];
+					if (item == "") continue;
+					if (elm[item] == "true") tag += " "+item;
+					else tag += " "+item+"="+elm[item];
+				}
+			}
+			var len = tag.length-1;
+			if (len &gt; 0 &amp;&amp; tag.substr(len) == "}") tag = tag.substr(0, len);
+		}
+		var r = super.checkPediaTag(tag);
+		//dm("checkpedia", tag, StructToString(r));
+		return r;
+	}
+
+	// リンク用の情報を取得
+	function getLinkWord(word, inPedia = false) {
+		with (PediaColorConfig.link)
+			return  (%[ //
+					opacity: .opacity,
+					color:   .color,
+					onenter: "playSysSE('xanadu.word.enter')",
+					exp:     (inPedia ?
+							  @"Current.action('jumpWord', '${word}', true)" :
+							  @"SystemAction.startPediaWithWord('${word}')")
+						]);
+	}
+	// virtual getLink (cf. ⇒ encyclopedia.onPediaTag)
+	function getLink(info) {
+		return getLinkWord(info.word);
+	}
+	function onPediaTag(text, info, elm, checkSeen, *) {
+		// 未読既読で色を変える
+		if (info !== void) {
+			var word = info.word;
+			_color = getLinkColor(word);
+			setOpen(word);
+		}
+		return super.onPediaTag(text, info, elm, false, *);
+	}
+	function getLinkColor(word) {
+		with (PediaColorConfig.game) return isSeen(word) ? .seen : .unseen;
+	}
+	function  isSeen(word) { return sf["xanadu_read_" + word]; }
+	function setSeen(word) {        sf["xanadu_read_" + word] = true; setOpen(word); }
+	function  isOpen(word) { return(sf["xanadu_word_" + word] || tf.allseen) &amp;&amp; !sf.lostmemory; }
+	function setOpen(word) {        sf["xanadu_word_" + word] = true; }
+
+	// 単語一覧取得（分類(key)単位）
+	// ※ 原版では isOpen()（＝その単語をゲーム中で見たか）で未読語を void に落とし，
+	//   索引には「？？？」行として並べる（クリック不可）仕様だった。
+	//   本作の用語事典は「最初から全項目を参照できる」ことを目的とするため，
+	//   ここでは全単語をそのまま返す（未読でも実名で表示・クリック可能）。
+	function getIndex(key) {
+		var r = [], idx = _pedia._index[key];
+		for (var i = 0; i &lt; idx.count; i++) {
+			var word = idx[i];
+			r.add(word);
+		}
+//		dm("CustomPediaPlugins.getIndex", key, r.count);
+		return r;
+	}
+	property map { getter { return _pedia.map; } }
+}
+global.EncyclopediaPlugins = CustomEncyclopediaPluginsBase;
+
+
+
+// 内容表示用のコンダクタ
+class EncyclopediaConductor extends KAGParser {
+	var owner, current, tagHandlers = %[];
+
+	// KAGWindow.tagHandlers.* incontext of this 用辻褄あわせ変数
+	var historyWriteEnabled, textWriteEnabled, currentWithBack;
+	var actualChSpeed, updateBeforeCh, skipNoDisp;
+	var autoWCEnabled, chUserMode, actskipspeed;
+
+	var lineMode = 0; // ラインモード（固定）
+
+	// KAGWindow.tagHandlers.* incontext of this 用辻褄あわせ関数
+	function setCurrentMessageLayerVisible() { return false; }
+	function showPageBreakAndClear() { return owner.enlargeView(); }
+
+
+	function finalize() {
+		current = owner = void; // 参照を切る
+		super.finalize(...);
+	}
+	function EncyclopediaConductor(page, target) {
+		super.KAGParser();
+		owner = page;
+		current = target;
+		var st = global.EncyclopediaConductor;
+		makeHandlers((KAGWindow.getHandlers incontextof this)(), st.WindowHandlers);
+		makeHandlers(this, st.SelfHandlers, "onTag_");
+	}
+	function makeHandlers(dic, added, prefix = "") {
+		for (var i = 0; i &lt; added.count; i++) {
+			var tag = added[i];
+			tagHandlers[tag] = dic[prefix + tag] if (tag != "");
+		}
+	}
+	// 一瞬で全部表示するので loadScenario で全ての処理を完結させる
+	function loadScenario(storage) {
+		//dm("EncyclopediaConductor.loadScenario", storage);
+		clear();
+		super.loadScenario(...);
+
+		// 辻褄合わせてタグ呼び
+		textWriteEnabled = true;
+		autoWCEnabled = skipNoDisp = historyWriteEnabled = currentWithBack = false;
+		actualChSpeed = updateBeforeCh = 0;
+
+		pendings.clear();
+		var tag;
+		while ((tag = getNextTag()) !== void) onTag(tag);
+	}
+	var pendings = [];
+	function getNextTag() {
+		if (pendings.count &gt; 0) {
+			var ret = pendings[0];
+			pendings.erase(0);
+			return ret;
+		}
+		return super.getNextTag(...);
+	}
+	function onTag(elm) {
+		var tag = elm.tagname;
+		if (tag == "") return 0;
+		var func = tagHandlers[tag];
+		return (func !== void) ? func(elm) : onUnknownTag(elm);
+	}
+	function onTag_inline(elm) {
+		var al = (elm.align != ""), orig = current.align;
+		addTagList([
+			(al ? %[ tagname:"style", align:elm.align ] : void), // アラインメント設定
+			%[       tagname:"graph", storage:elm.storage, "char"=&gt;false ], // インライン画像表示
+			(al ? %[ tagname:"style", align:(orig == 0) ? "center" : (orig &lt; 0) ? "left" : "right" ] : void), // アラインを戻す
+			]);
+	}
+	// 辞書タグ処理
+	function onUnknownTag(elm) {
+		with (owner.pedia) {
+			var chk = .checkPediaTag(elm.tagname, elm);
+			if (typeof chk == "Object" &amp;&amp; chk !== null) {
+				(.onPediaTag incontextof this)(chk.text,  chk.info, %[ nosetflag:true ], false, addTag);
+				return;
+			}
+		}
+		var rb = checkRubyTag(elm.tagname);
+		if (rb !== void) {
+			for (var i = 0; i &lt; rb.length; i++) {
+				addTag("ruby", %[ text:rb.ruby[i] ]) if (rb.ruby[i] != "");
+				addTag("ch",   %[ text:rb.text[i] ]);
+			}
+		}
+	}
+	// EncyclopediaPluginsBase.onPediaTag incontextof this 用の辻褄あわせ
+	var _color;
+	function isSeen()      { return owner.pedia.isSeen(...);  }
+	function setOpen() {}
+	function getLink(info) { return owner.pedia.getLinkWord(info.word, true); }
+	function getLinkColor(word) {
+		with (PediaColorConfig.view) return isSeen(word) ? .seen : .unseen;
+	}
+	function checkName() {}
+	function extractRubyTag() { return kag.extractRubyTag(...); }
+	// 辞書専用ルビ判定
+	// 辞書データのルビは "|" 区切り（例：[氏子|うじこ]）。
+	// RubySplitNormal は KAGWindow のクラス変数（ゲーム全体で共有）なので
+	// グローバルに書き換えず、辞書コンダクタ側だけで "|" を処理する。
+	function checkRubyTag(tag) {
+		var p = tag.indexOf("|");
+		if (p &gt; 0) return kag.extractRubyTag(tag.substring(0, p), tag.substring(p+1));
+		return kag.checkRubyTag(tag);
+	}
+	function addTag(tagname, elm) {
+		var store = %[];
+		(Dictionary.assign incontextof store)(elm, true) if (elm !== void);
+		store.tagname = tagname;
+		pendings.add(store);
+	}
+	function addTagList(list) {
+		for (var i = 0; i &lt; list.count; i++)
+			pendings.add(list[i]) if (list[i] !== void);
+	}
+}
+with (EncyclopediaConductor) {
+	// KAGWindow の使用するコンダクタを列挙（実行コンテキストは EncyclopediaConductor になるので要つじつま合わせ）
+	.WindowHandlers = [
+		"ch", "graph", "r", "ruby",
+		"font",  "deffont",  "resetfont",
+		"style", "defstyle", "resetstyle",
+		"link", "endlink",
+		"indent", "endindent",
+		];
+	// 自身へのコールバック（呼び出し関数は"onTag_タグ名"になるので注意）
+	.SelfHandlers = [
+		"inline", // インラインイメージ表示 storage=イメージファイル align=アラインメント(left,right,center)
+		];
+}
+
+// 辞書画面
+class EncyclopediaPage extends UiBasedPageSheet {
+	var _Static = global.EncyclopediaPage;
+	var _subpage = 0;
+	var keys  = global.Encyclopedia.keynames;
+	var pedia = global.EncyclopediaPluginsBase.lastInstance;
+	var _regex, _curWord, _focusWord, _indexPos;
+	var backToClose = false;
+	var wordStack = [];
+
+	// 内容表記用子メッセージレイヤ
+	var mesIndex, mesView, viewConductor;
+
+	function finalize() {
+		invalidate _regex if (_regex !== void);
+		invalidate viewConductor if (viewConductor !== void);
+		invalidate mesView  if (mesView  !== void);
+		invalidate mesIndex if (mesIndex !== void);
+		super.finalize(...);
+	}
+
+	function EncyclopediaPage(elmov) {
+		var elm = %[
+		rows:			1,
+		columns:		1,
+		pagecount:		keys.count,
+		ringpage:		true,
+			];
+		(.Dictionary.assign incontextof elm)(elmov, false) if (elmov !== void);
+		super.UiBasedPageSheet(this, elm);
+		_fromTitle = +elm.fromtitle;
+
+		// 子メッセージレイヤ生成
+		mesIndex = new MessageLayer(kag, kag.primaryLayer, "index", -1, true);
+		mesView  = new MessageLayer(kag, kag.primaryLayer, "view",  -2, true);
+
+		// 内容表示用のコンダクタ生成
+		viewConductor = new EncyclopediaConductor(this, mesView);
+
+		// 既読単語一覧を取得して，各行のページを構成
+		var all = [];
+		for (var i = 0; i &lt; keys.count; i++) {
+			var item = pedia.getIndex(keys[i]);
+			items.add(item);
+			var join = (item.count &gt; 0) ? item.join("|",, true) : void;
+			all.add(join) if (join != "");
+		}
+		_regex = new RegExp("("+all.join("|",, true)+")", "gi") if (all.count &gt; 0);
+
+		// 最初に表示する単語
+		_curWord = _Static.initialWord;
+		backToClose = (_curWord != "");
+		_Static.initialWord = "";
+
+		// スクロール位置
+		_indexPos = 0;
+
+		// 初期ページ決定
+		var ipage = 0;
+		ipage = searchPage(_curWord) if (_curWord != "");
+		init(ipage);
+	}
+	var _fromTitle;
+	property fromTitle { getter { return _fromTitle; } }
+	function setItemUi() {}
+
+	// 単語のページ位置を取得
+	function searchPage(word) {
+		for (var i = 0; i &lt; items.count; i++) {
+			var n = items[i].find(word);
+			if (n &gt;= 0) {
+				_subpage = n;
+				return i;
+			}
+		}
+		_subpage = 0;
+		return 0;
+	}
+
+	// キーボード操作拡張
+	function onKeyDown(key, shift) {
+		var exec = void;
+		if (shift == 0) with (kag.current.names) switch (key) {
+			// 左右でページ移動
+//		case VK_LEFT:  exec = .subnext; break;
+//		case VK_RIGHT: exec = .subprev; break;
+			// ページアップダウンで行移動
+//		case VK_PRIOR: page--; exec = "*page"; break;
+//		case VK_NEXT:  page++; exec = "*page"; break;
+			// それぞれの行へのショートカット
+		case VK_A: exec = .page0; break;
+		case VK_K: exec = .page1; break;
+		case VK_S: exec = .page2; break;
+		case VK_T: exec = .page3; break;
+		case VK_N: exec = .page4; break;
+		case VK_H: exec = .page5; break;
+		case VK_M: exec = .page6; break;
+		case VK_Y: exec = .page7; break;
+		case VK_R: exec = .page8; break;
+		case VK_W: exec = .page9; break;
+		}
+		if (exec !== void &amp;&amp; kag.inStable) with (exec) {
+			if (typeof exec == "Object") .onExecute(.left + .width\2, .top + .height\2, mbLeft, shift);
+			else kag.process("", exec);
+			return true;
+		}
+		return super.onKeyDown(...);
+	}
+	// 解説文中の登録単語がクリックされた
+	function jumpWord(word, link) {
+		if (word === void || word == "") return;
+		playSysSE("xanadu.word.click");
+		if (link &amp;&amp; _curWord != "") wordStack.push(_curWord);
+		_curWord = word;
+		setPage(searchPage(word));
+		kag.process("", "*page");
+	}
+	function resetWord() {
+		backToClose = false;
+		_focusWord = _curWord;
+		_curWord = void;
+		kag.process("", "*page");
+	}
+
+	// サブページ最大値
+	function getSubpageCount(p) { return items[p].count; }
+
+	// サブページを移動する
+	function moveSubpage(mv) {
+		var p = page;
+		var max = getSubpageCount(p);
+		if (_curWord != "") _subpage += +mv;
+		else _subpage = (mv &lt; 0) ? max-1 : 0;
+
+		for (var i = count; i &gt; 0; i--) {
+			if (_subpage &gt;= 0 &amp;&amp; _subpage &lt; max) break;
+			if (mv &lt; 0) {
+				if (--p &lt; 0) p = count-1;
+				max = getSubpageCount(p);
+				_subpage = max-1;
+			} else {
+				if (++p &gt;= count) p = 0;
+				max = getSubpageCount(p);
+				_subpage = 0;
+			}
+		}
+		var word;
+		try { word = items[p][_subpage]; } catch {}
+		jumpWord(word) if (word != "");
+	}
+	// 単語間移動
+	function prevWord() { moveSubpage(-1); }
+	function nextWord() { moveSubpage( 1); }
+
+	// ページ移動
+	function setPage(p) {
+		var old = page;
+		page = +p if (typeof p != void);
+
+		// スライダー位置を保存
+		var sl = kag.current.names.slider;
+		if (sl !== void) _indexPos = sl.position;
+
+		// ページが変わる場合はリセット
+		if (old != page) _indexPos = 0;
+
+		// mesIndex/mesView を親にコピー
+		mesPiledCopy(mesIndex);
+		mesPiledCopy(mesView);
+	}
+	function onBack() {
+		if (!backToClose &amp;&amp; _curWord != "") {
+			mesPiledCopy(mesView);
+			_curWord = wordStack.pop();
+			kag.process("", "*page");
+			return;
+		}
+		setPage();
+	}
+	function mesPiledCopy(mes) {
+		try {
+			if (mes.visible) with (mes)
+				.parent.piledCopy(.left, .top, .parent, .left, .top, .width, .height), .visible = false;
+		} catch {}
+	}
+
+	// 単語見出し一行描画
+	function drawIndexLine(mes, word) {
+		var oldy, newy;
+		var unknown = (word == "");
+		var selected = (!unknown &amp;&amp; word == _curWord);
+		var link = (!unknown &amp;&amp; !selected) ? pedia.getLinkWord(word, true) : void;
+		var col, seen = pedia.isSeen(word);
+		with (PediaColorConfig.index) col = selected ? .selected : (!unknown &amp;&amp; seen) ? .seen : .unseen;
+		var newmark = (!unknown &amp;&amp; !seen) ? SystemConfig.xanaduNewMark : void;
+		if (unknown) word = SystemConfig.xanaduUnknownWord; // [XXX]
+		with (mes) {
+			.setFont(%[ color: col ]);
+			.beginHyperLink(link) if (link);
+
+			// 縮小用hack
+			var ini =.lineLayerPos;
+			.lineLayer.imageWidth *= 2;
+
+			.processCh(word);
+			.setFont(%[ color: "default" ]);
+			.endHyperLink() if (link);
+			.putGraph(newmark) if (newmark != "");
+
+			// 横にはみ出た場合に横に縮小して無理やりつめる
+			if (.x &gt;= .imageWidth) {
+				var pos = .lineLayerPos;
+				var shw = .x - .imageWidth + 4;
+				var tmp = new Layer(.window, mes);
+				tmp.assignImages(.lineLayer);
+				with (.lineLayer) {
+					var o=-0.5, w=pos-shw, h=.imageHeight;
+					.fillRect(0, 0, .imageWidth, .imageHeight, 0);
+					.affineCopy(tmp,ini,0,pos-ini,.imageHeight, false,o+ini,o,o+w,o,o+ini,o+h,stFastLinear|stRefNoClip,true);
+//					dm("縮小",word, ini,0,pos-ini,.imageHeight,       o+ini,o,o+w,o,o+ini,o+h);
+				}
+				invalidate tmp;
+			}
+
+			oldy = .y;
+			// 改行できるまで縦サイズを増やす
+			while (.reline()) .imageHeight += (.lineSize + .lineSpacing) * 4; // ４行くらいまとめて
+
+			newy = .y;
+		}
+		return (selected || (_focusWord != "" &amp;&amp; word == _focusWord)) ? %[ y:oldy, h:(newy - oldy) ]: void;
+	}
+	// 一覧描画
+	function drawIndex() {
+		var index = items[page];
+		var cnt = index.count;
+		var sel;
+		var mes = mesIndex;
+		resetText(mes, _Static.indexDefault);
+		for (var i = 0; i &lt; cnt; i++) {
+			var r = drawIndexLine(mes, index[i]);
+			if (r !== void &amp;&amp; sel === void) sel = r;
+		}
+		_focusWord = void; // [XXX]
+		return sel;
+	}
+	// 内容表示
+	var cappos;
+	function drawView() {
+		if (_curWord == "") {
+			wordStack.clear(); // [XXX] 履歴スタッククリア
+			return;
+		}
+		var info = pedia.map[_curWord];
+		if (info === void) return;
+
+		// 既読フラグを立てる
+		pedia.setSeen(_curWord);
+
+		// キャプション表示はとりあえず Message1 を使用（本来は文字の長さを調べてレイヤに文字描画するのが妥当）
+//		var caption = @"${info.word}【${info.read}】";
+        // by ippei 8/17
+		var caption = @"【${info.word}】"; //（${info.read}）";
+		with (kag.current) {
+			if (cappos) .locate(cappos.x, cappos.y);
+			else        .locate(0, 0);
+			.processCh(caption);
+		}
+
+		// 内容をConductor経由で表示
+		var file = getExistFileNameAutoExtFill(info.text, "ks", "txt");
+		if (file != "" &amp;&amp; Storages.isExistentStorage(file)) {
+			resetText(mesView, _Static.viewDefault);
+			viewConductor.loadScenario(file);
+		} else {
+			kag.errorCmd("xanadu: 解説ファイルがありません:"+info.text);
+		}
+	}
+	// mesView の範囲を広げる
+	function enlargeView() {
+		mesView.imageHeight += _Static.appendViewHeight;
+		return 0;
+	}
+
+	// ページ用メッセージレイヤを初期化
+	function setTextPos(ui, mes, tag) {
+		var rect = uiloadGetRect(tag, ui);
+		if (rect === void) return (mes.visible = false);
+		mes.parent = kag.current;
+		with (mes) {
+			.setPosition(
+				%[
+				left:rect.x, top:rect.y, width:rect.w, height:_Static.initialMesHeight,
+				marginl:16, marginr:0, margint:0, marginb:0, // ※マージン指定
+				color: 0, opacity: 0, visible: true
+					]);
+			.height = rect.h;
+		}
+	}
+	// ページ用メッセージレイヤをクリア
+	function resetText(mes, def) {
+		with (mes) {
+			var font = %[ face: kag.chDefaultFace, color:PediaColorConfig.view.normal ]; // フォント指定がない場合は chDefaultFace を使用
+			(Dictionary.assign incontextof font)(def.font, false);
+			// フォント・スタイル調整
+			.setDefaultFont(font);
+			.setDefaultStyle(def.style);
+			.clear(true);
+		}
+	}
+
+	// uiloadが完了した
+	function onUiloaded(elm, ui) {
+		super.onUiloaded(elm, ui);
+		// UILoad直後にページ用メッセージレイヤの位置を決定
+		with (kag.current.names) {
+			setTextPos(ui, mesIndex, "base.index");
+			setTextPos(ui, mesView,  "base.view");
+		}
+		cappos = uiloadGetRect("base.caption", ui);
+	}
+
+	function update() {
+		super.update(...);
+
+		// 一覧と内容を描画
+		var cur = drawIndex();
+		drawView();
+
+		// スクロールバーを初期化（スクロール有無設定）
+		with (kag.current.names) {
+			initScrollBar(mesIndex, .slider,   .pageup,   .pagedown);
+			initScrollBar(mesView,  .slider_r, .pageup_r, .pagedown_r);
+
+			if (.slider !== void &amp;&amp; .slider.enabled) {
+				var pos = _indexPos, h, sp;
+				with (mesIndex) h = .height, sp = .lineSpacing;
+				// 現在選択中の単語がスクロール範囲に見えない場合は画面内に表示されるように調整
+				if (cur !== void) {
+					pos = cur.y if (pos &gt; cur.y);
+					var btm = cur.y + cur.h + sp - h;
+					pos = btm if (pos &lt; btm);
+				}
+				// インデックススライダー設定
+				.slider.position = pos;
+			}
+		}
+
+		// ホイール登録
+//		lastWheeled = "L";
+		kag.current.addWheel(%[ func:"EncyclopediaPage.onMouseWheel" ]);
+	}
+
+	// ホイール処理
+//	var lastWheeled; // 最後にホイールを受けたスライダ
+	function onWheel(sft, delta, x, y) {
+		var sel, L = mesIndex.visible, R = mesView.visible;
+		if (L &amp;&amp; R) {
+			var inRect = function(m,x,y) { with(m) return (x &gt;= .left &amp;&amp; x &lt; .left+.width &amp;&amp; y &gt;= .top &amp;&amp; y &lt; .top+.height); };
+			sel = "L" if (inRect(mesIndex, x, y));
+			sel = "R" if (inRect(mesView,  x, y));
+//			sel = lastWheeled if (sel == "" &amp;&amp; lastWheeled != "");
+		} else {
+			if      (L) sel = "L";
+			else if (R) sel = "R";
+		}
+		if (sel != "") {
+			scroll(Math.round(-delta * _Static.wheelSpeed), sel);
+//			lastWheeled = sel;
+		}
+	}
+
+	// スクロール処理 mv:移動量or"up"/"dw" , sel:"L"=index/"R"=view
+	function scroll(mv, sel) {
+		var target;
+		with (kag.current.names) target = (sel == "R") ? .slider_r : .slider;
+		if (target === void || !target.enabled) return;
+		if (typeof mv != "String") target.position += +mv;
+		else target[(mv == "up") ? "toLeft" : "toRight"]();
+	}
+
+	// スクロールの最大値を決定
+	function initScrollBar(mes, sl, up, dw) {
+		var y, sz, sp;
+		with (mes) {
+			// 一番下の座標を決定
+			sz = .lineSize;
+			sp = .lineSpacing;
+			y = .y + sp * 2;
+			if (y &gt; .height) {
+				// スクロールする場合
+				if (sl) {
+					sl.max = y - .height;
+					sl.step = .height - sz - sp;
+				}
+			} else {
+				// しない場合はボタンを無効に
+				sl.visible = false if sl;
+				up.visible = false if up;
+				dw.visible = false if dw;
+			}
+		}
+	}
+	// スライダーの移動コールバック
+	function onIndexSliderChange(pos) { setImageTop(mesIndex, pos); }
+	function onViewSliderChange( pos) { setImageTop(mesView,  pos); }
+	function setImageTop(lay, pos) {
+		with (lay) {
+			while (pos &gt;= .imageHeight - .height) {
+				// [XXX]
+				dm("xanaduSliderScroll:enlarge", .name);
+				.imageHeight += _Static.appendViewHeight;
+			}
+			.imageTop = -(int)pos;
+			.internalMouseMove(.cursorX - .imageLeft, .cursorY - .imageTop);
+		}
+	}
+
+	property storage { getter {
+		// [TODO]
+		return _curWord != "" ? "xanadu_word" : "xanadu_index";
+	} }
+}
+
+with (EncyclopediaPage) {
+	// static variables/methods.
+	.initialWord = "";
+
+	// ボタンやスライダの exp が global context でしか動かないので，EncyclopediaPage のインスタンスに飛ばす処理
+	.scrollSliderL = function(*) { Current.action("onIndexSliderChange", *) if (Current._now == "xanadu"); } incontextof global;
+	.scrollSliderR = function(*) { Current.action( "onViewSliderChange", *) if (Current._now == "xanadu"); } incontextof global;
+	.onMouseWheel  = function(*) { Current.action( "onWheel",            *) if (Current._now == "xanadu"); } incontextof global;
+
+	/* 
+	 * 辞書画面：各種設定・定義
+	 */
+
+	.initialMesHeight = 1200; // mesIndex/Viewの縦サイズ初期値
+	.appendViewHeight =  600; // mesViewの縦が足りなくなった時の加算値
+
+	.wheelSpeed        = 1; // ホイールのスクロール量倍率
+
+	// mesIndex のデフォルトフォント/スタイル⇒function resetText()
+	.indexDefault = SystemConfig.xanaduIndexFontStyle;
+	.viewDefault  = SystemConfig.xanaduViewFontStyle;
+}
+
+// 各種スクリプトとフックを登録
+Dialog.add(%[  name:"xanadu", start:"EncyclopediaPage" ]);
+setSystemMenuStorage("xanadu.ks");
+SystemHook.add("xanadu.leave", Dialog.done);
+with (SystemScript) {
+	.script("xanadu");
+	.add("xanadu.from.title",    "*start_title");
+	.add("xanadu.from.game",     "*start_game");
+	.add("xanadu.from.extra",    "*start_extra");
+	.add("xanadu.sysfrom.title", "*sysfrom_title");
+	.add("xanadu.sysfrom.game",  "*sysfrom_game");
+	.add("xanadu.sysfrom.extra", "*sysfrom_extra");
+	.add("game.from.xanadu",     "xanadu*return");
+	.add("title.from.xanadu",    "title*loop");
+	.add("extra.from.xanadu",    "custom*extra");
+}
+addKagHookCallback("onKAGSetupMenu", function(kag) {
+	// ウィンドウメニュー
+	createMenuFromList(kag, kag.systemControlMenu, [
+		%[  name:"xanaduMenuItem", caption:"用语事典(&amp;W)", exp:"SystemAction._encyclopedia()" ] //, prop:%[ visible:false ] ]
+		]);
+
+}, false);
+
+
+with (SystemConfig)
+{
+	.toggleXanadu = true; // ウィンドウメニューをトグル可にするか
+}
+with (SystemActionBase)
+{
+	.encyclopedia = function(*) {
+		_chkReturn("xanadu", "toggleXanadu");
+		return do_(_encyclopedia, "xanaduMenuItem", *);
+	} incontextof null;
+
+	._encyclopedia = function(bykey) {
+		//var word = global.EncyclopediaPage.initialWord;
+		//dm("SystemAction.encyclopedia", global.EncyclopediaPage.initialWord);
+		var isTitle = inTitleMenu(kag);
+		var isExtra = (SystemHook.currentState == "extra");
+		startSubSystem(!(isTitle || isExtra), "xanadu.sysfrom." + (isTitle?"title" : isExtra?"extra" : "game"));
+	} incontextof null;
+
+	// [XXX]
+	.startPediaWithWord = function (word) {
+		if (kag.inStable) {
+			playSysSE("xanadu.link.click");
+			global.EncyclopediaPage.initialWord = word;
+			encyclopedia();
+		} else {
+			kag.onPrimaryClick();
+		}
+	} incontextof null;
+}
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">custom.tjs</span><span class="cb-meta">314 行 · 17902 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>// ゲームタイトル依存の特殊処理等
+
+KAGLoadScript("KAGEnvCharacterEx.tjs") if (Storages.isExistentStorage("charinit.csv"));
+
+KAGLoadScript("movieqsel.tjs");
+
+KAGLoadScript("lass_system.tjs");
+KAGLoadScript("lass_rebind.tjs");
+KAGLoadScript("lass_menu.tjs");
+KAGLoadScript("lass_dialog.tjs");
+KAGLoadScript("lass_uimain.tjs");
+KAGLoadScript("lass_uiextra.tjs");
+
+KAGLoadScript("lass_xanadu.tjs");
+
+
+KAGLoadScript("msghack.tjs");
+function dispNameFilter(name) { return name; }
+with (CustomMessageLayer) {
+	.getFrameOpacity = function {
+		var opac;
+		switch (f.MessageWindowType) {
+		case "message": opac = sf.winopac; break;
+		case "novel":   opac = sf.nvlopac; break;
+		}
+		return opac === void ? 128 : +opac;
+	} incontextof null;
+}
+with (CustomNameLayer) {
+	.processNameImage = function (text) {
+//		dm("processNameImage", text);
+		if (text != "") {
+			var file = getExistImageName("nameimage_"+text);
+			if (file != "") {
+				loadImages(file);
+				visible = true;
+			} else {
+				processNameText(text);
+			}
+		} else {
+			visible = false;
+		}
+	} incontextof null;
+	.EdgeShadowDrawText = function (dt, d,x,y,text,col,opa,aa, s,scol,sw,sx,sy, e,ecol,eemp,eext) {
+		var neg = 0xFFFFFF;
+		return global.EdgeShadowDrawText(dt, d,x,y,text,col^neg,opa,aa, s,scol^neg,sw,sx,sy, e,ecol^neg,eemp,eext);
+	} incontextof null;
+}
+addKagHookCallback("onInitMessageLayerProps", function (mes) { mes.setNameImage(null); }, false);
+addKagHookCallback("onNameLayerVisibleChanged", function (lay, vis) {
+	var mes = lay.owner;
+	var base = mes.buttons.name_base; // [XXX]
+	if (base) with (base) {
+		.visible = vis;
+		.opacity = mes.getFrameOpacity();
+	}
+}, false);
+addKagHookCallback("onRedrawMessageFrame", function (mes, redraw) {
+	with (mes) if (.nameLayer) .nameLayer.visible = .nameLayer.visible;
+}, false);
+addKagHookCallback("onModeChangeHookEx", function (prop, kag, am, sm, ca, cs, ss, modal, cr) {
+	var canconf = canConfig(kag, modal);
+	var ingame  = inGameState(kag);
+	prop.checkEnableChanged("system", "canSysMenu", canconf);
+	if (typeof kag.opacSettingDialogMenuItem != "undefined") {
+		kag.opacSettingDialogMenuItem.enabled = canconf || (kag.inStable &amp;&amp; SystemHook.currentState == "option");
+	}
+	var vis;
+	if (isModeChanged("retscene", (vis = !!kag.isRecollection))) {
+		prop.set("return", "visible", vis);
+	}
+	prop.checkEnableChanged("return", "canRetScn", canconf);
+}, false);
+
+
+//--------------------------------------------------------------
+// メッセージウィンドウロード用
+var meswinAvailableType  = %[ message:1, novel:1 ];
+var meswinAvailableFrame = %[ normal:1,  cross:1 ];
+
+addKagHandler("meswin", function(elm) {
+	var ntype, otype, nfram, ofram;
+	otype = ntype = (flags.MessageWindowType  != "") ? flags.MessageWindowType  : "message";
+	ofram = nfram = (flags.MessageWindowFrame != "") ? flags.MessageWindowFrame : "normal";
+
+	if (+elm.init) otype = ofram = "", ntype = "message", nfram = "normal";
+	else {
+		ntype = elm.type  if (elm.type  != "");
+		nfram = elm.frame if (elm.frame != "");
+	}
+
+	// 変更がない場合は戻る
+	if (ntype == otype &amp;&amp; nfram == ofram) return 0;
+
+	// 状態をフラグに保持
+	flags.MessageWindowType  = ntype;
+	flags.MessageWindowFrame = nfram;
+
+	// 存在するタイプ/フレームかどうか
+	if (!global.meswinAvailableType[ntype])  throw new Exception(@"不明なウィンドウタイプです: '${ntype}'");
+	if (!global.meswinAvailableFrame[nfram]) throw new Exception(@"不明なウィンドウフレームです: '${nfram}'");
+
+	// 不要なelmを削除
+	delete elm.init  if (elm.init  !== void);
+	delete elm.type  if (elm.type  !== void);
+	delete elm.frame if (elm.frame !== void);
+
+	// uiloadのオプションを変更
+	elm.storage    = ntype;
+	elm.partexcept = "part_" + nfram;
+
+	var ismes = (ntype == "message");
+	with (tagHandlers) {
+		// 読み込み
+		.meswinload(elm);
+		.current(%[ layer:elm.layer ]) if (elm.layer != "");
+
+		// グリフ位置
+//		.current(%[ page:"back" ]);
+//		.glyph(%[ fix: ismes ]);
+//		.current(%[ page:"fore" ]);
+//		.glyph(%[ fix: ismes ]);
+
+		// ラインモードを切り替える
+		.linemode(%[ mode: ismes ? "free" : "vn" ]); //"page" : "vn" ]);
+	}
+
+	try { kag.novelFader.enabled = !ismes; }
+	catch {}
+
+	resetModeChanged();
+	kag.setMenuAccessibleAll();
+
+	return 0;
+}, true);
+
+
+class NovelButtonFader {
+	var timer, layer;
+	var lx, ly, lw, lh;
+	var th1 = 64, th2 = 192, fadetime = 200;
+	var window, fore, back;
+	function NovelButtonFader(kag, mesnum) {
+		window = kag;
+		fore = kag.fore.messages[mesnum];
+		back = kag.back.messages[mesnum];
+
+		kag.addHook("mouseMove", onMouseMove);
+
+		timer = new Timer(this, "onTime");
+		with (timer) {
+			.capacity = 1;
+			.interval = 3000;
+			.enabled = false;
+		}
+
+		layer = new Layer(kag, kag.primaryLayer);
+		with (layer) {
+			.name = "NovelButtonHitMaskLayer";
+			.loadImages("novel@base%base;region");
+			.setSizeToImageSize();
+			.setPos(kag.scWidth - .width, kag.scHeight - .height); // 右下寄せ
+			.visible = false;
+			lx = .left,  ly = .top;
+			lw = .width, lh = .height;
+		}
+	}
+	function finalize() {
+		window.removeHook("mouseMove", onMouseMove);
+		invalidate layer if (layer !== void &amp;&amp; isvalid layer);
+		invalidate timer if (timer !== void &amp;&amp; isvalid timer);
+	}
+
+	function onTime() {
+		timer.enabled = false;
+		if (visible) Show(false);
+	}
+	function checkHit(x, y) {
+		x -= lx, y -= ly;
+		return (x &gt;= 0 &amp;&amp; y &gt;= 0 &amp;&amp; x &lt; lw &amp;&amp; y &lt; lh) ? layer.getMaskPixel(x, y) : 0;
+	}
+	var debug = false;
+	function onMouseMove(x, y) {
+		if (!enabled || !inGameState(window)) return;
+		dm(@"onMouseMove(${x}, ${y})") if (debug);
+		var hit = checkHit(x, y);
+		if (hit &gt; th2) {
+			if (!visible) Show(true);
+			timer.enabled = true;
+		} else if (visible &amp;&amp; hit &lt; th1) {
+			Show(false);
+		}
+	}
+
+	var _enabled = false;
+	property enabled {
+		getter { return _enabled; }
+		setter(v) {
+			_enabled = v;
+			if (v) {
+				visible = false;
+				setOpacity(fore.buttons, 0);
+				setOpacity(back.buttons, 0);
+			} else {
+				timer.enabled = false;
+				stopAction();
+			}
+		}
+	}
+
+	var visible;
+	function Show(s) {
+		visible = s;
+		stopAction();
+		beginAction(%[  opacity:
+						%[ handler:MoveAction, start:(opacity = s?0:255), value:s?255:0, time:fadetime ]
+					]);
+	}
+	function stopAction()     { window.stopAction( this); }
+	function beginAction(act) { window.beginAction(this, act, window.onActionCompleted); }
+
+	var btns = ["log", "auto", "skip", "qsave", "qload", "save", "load", "system", "hide", "cv", "frame"];
+	function setOpacity(names, opac) {
+		for (var i = btns.count-1; i &gt;= 0; i--) {
+			var btn = names[btns[i]];
+			if (btn !== void &amp;&amp; isvalid btn) btn.opacity = opac;
+		}
+	}
+	var _opacity;
+	property opacity {
+		getter { return _opacity; }
+		setter(v) {
+			_opacity = v;
+			try {
+				setOpacity(fore.buttons, v) if (fore !== void &amp;&amp; isvalid fore);
+				setOpacity(back.buttons, v) if (back !== void &amp;&amp; isvalid back);
+			} catch {}
+		}
+	}
+
+	function onStore(f, elm) {
+		f.novelfade = %[ enabled : enabled ];
+	}
+	function onRestore(f, clear, elm) {
+		if (f.novelfade !== void) with (f.novelfade) enabled = .enabled;
+	}
+} 
+
+
+addAfterInitCallback(function() {
+	with (kag) {
+		.lineBreak.restartOnReload = true;
+		.pageBreak.restartOnReload = true;
+
+		var mesnum = 0;
+		with (.fore.messages[mesnum]) .lineLayerPadding = 8, .hasTextLayer = true;
+		with (.back.messages[mesnum]) .lineLayerPadding = 8, .hasTextLayer = true;
+
+		.addPlugin((.novelFader = new NovelButtonFader(kag, mesnum)));
+
+		// 選択肢に細工（選択開始時にノベルウィンドウに）
+		with (.tagHandlers) {
+			.select_ = .select;
+			.select  = function(elm) {
+				cancelSkip() if (skipNoDisp);
+				var chg = f.showSelectChgMesWin = (flags.MessageWindowType == "message");
+				if (chg) {
+					addTag("begintrans");
+					addTag("meswin", %[ type:"novel", page:"back", visible:true ]);
+					addTag("endtrans", %[ trans:"meswinchange" ]);
+				}
+				addTag("select_", elm);
+				return 0;
+			} incontextof kag;
+			.doneselect_ = .doneselect;
+			.doneselect  = function(elm) {
+				if (f.showSelectChgMesWin) {
+					addTag("begintrans");
+					addTag("meswin", %[ type:"message", page:"back", visible:false ]);
+					addTag("endtrans", %[ trans:"meswinchange" ]);
+				}
+				addTag("doneselect_", elm);
+				return 0;
+			} incontextof kag;
+		}
+
+	}
+} incontextof global);
+
+@if (0)
+function GenerateSceneLabel(file = System.exePath + "scenetitles.txt") {
+	var list = [];
+	list.load(file);
+	var label = /^\*(.+)\|/;
+	for (var n = 0; n &lt; list.count; n++) {
+		if (list[n] == "") continue;
+		var div = list[n].split("\t");
+		var target = div[0];
+		var text = [], line;
+		try { text.load(target); } catch { continue; }
+		var save = false;
+		for (var i = 0, cnt = text.count; i &lt; cnt; i++) {
+			var line = text[i];
+			var chk = label.match(line);
+			if (chk !== void &amp;&amp; chk.count &gt; 0) {
+				text[i] = "*"+chk[1]+"|"+div[1];
+				save = true;
+				break;
+			}
+		}
+		if (save) text.save2(Storages.getPlacedPath(target));
+	}
+}
+@endif
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">default.tjs</span><span class="cb-meta">130 行 · 8976 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>with (SystemConfig) {
+	// 音量設定
+	.defaultBgmVolume   = 30; // BGM音量
+	.defaultSeVolume    = 60; // SE音量
+	.defaultVoiceVolume = 90; // VOICE音量
+
+	// スピード
+	.defaultTextSpeed   = 5; // 未読テキスト速度
+	.defaultTextSpeed2  = 5; // 既読テキスト速度
+	.defaultAutoSpeed   = 5; // オート速度
+
+	// 不透明度
+	.defaultWinOpac     = 50 /100*255; // メッセージウィンドウ不透明度(50%)
+	.defaultNovelOpac   = 70 /100*255; // ノベルモード不透明度(70)
+
+	// ムービーのBGM相対音量(100で通常)
+	.movieVolume = 150;
+
+	// 用語事典（xanadu）パラメータ
+	.xanaduUnknownWord = "？？？";
+	.xanaduNewMark = "xanadu_new";
+	.xanaduColors =
+		%[     //        未読           既読              選択中           通常テキスト
+		game:  %[ unseen:0xA0FF4B, seen:0xC0C0FF,                                    ], // ゲーム本文
+		index: %[ unseen:0xFFFFFF, seen:0xC0C0FF, selected:0xA0FF4B,                 ], // 辞書画面インデックス
+		view:  %[ unseen:0xA0FF4B, seen:0xC0C0FF,                   normal:0xFFFFFF, ], // 辞書画面解説文中
+		link:  %[ opacity: 192,   color:0xA0FF4B, ] ];									// リンクマウスオーバー用
+
+	.xanaduIndexFontStyle = %[ font:%[ size:32,              shadow:1, egde:1 ], style:%[ pitch:0, linespacing:13 ] ]; // 辞書一覧のフォントサイズ等
+	.xanaduViewFontStyle  = %[ font:%[ size:23, rubysize:11, shadow:1, edge:1 ], style:%[ pitch:0, linespacing:13 ] ]; // 辞書内容テキストのフォントサイズ等
+}
+
+// 環境初期化処理
+function initialEnvironment(isFirst = false)
+{
+	// グローバル音量
+	kag.waveenable  = true;
+	kag.wavevolume  = 100;
+
+	// 音の有効
+	kag.bgmenable   = true;
+	kag.seenable    = true;
+	kag.voiceenable = true;
+
+	var sc = SystemConfig;
+	kag.bgmvolume   = sc.defaultBgmVolume;
+	kag.sevolume    = sc.defaultSeVolume;
+	kag.voicevolume = sc.defaultVoiceVolume;
+
+	// スピード
+	kag.textspeed   = sc.defaultTextSpeed;
+	kag_textspeed2  = sc.defaultTextSpeed2;
+	kag.autospeed   = sc.defaultAutoSpeed;
+
+	kag.allskip     = false;				// 未読スキップ (true:有効, false:無効)
+	kag.drawspeed   = 1;					// エフェクトスピード
+	kag.chDefaultFace = global.MessageDefaultFontFace; //"ＭＳ ゴシック";	// フォント
+
+	setVoiceAll(true, 100);						// 全キャラボイスON
+
+//	kag.voicecut = true;					// ボイスをカットを有効
+//	kag.voicecutpage = true;				// カットするタイミング（true:ページ消去時にカット, false:名前表示時にカット)
+//	kag.nosewhenskip = true;				// スキップ時の単発SE (true:鳴らさない, false:鳴らす)
+//	kag.afterauto = true;					// 選択後の auto (true:継続, false:停止)
+//	kag.afterskip = true;					// 選択後の skip (true:継続, false:停止)
+//	kag.bgmdown   = false;					// 音声再生時にBGM音量を(true:下げる, false:下げない)
+
+	sf.saveOverwrite = true;				// セーブ上書き確認
+
+//	sf.family = kag.defaultFamily;			// 登録名初期化
+//	sf.name   = kag.defaultName;			// 登録名初期化
+//	sf.showdate = true;						// ゲーム中の日付を表示する
+
+	// 初回起動時(savedataがない)のみの初期化処理
+	if (isFirst) {
+		// DSoundセカンダリバッファを常に再生成
+		setDefaultSystemArgument("wsrecreate", "yes");
+
+		// パッドリピート間隔
+		setDefaultSystemArgument("padinterval", 70);
+
+		// フレーム上限を設定
+		setDefaultSystemArgument("contfreq", 60);
+
+		// VistaではダブルバッファをDirect3Dに
+		setDefaultSystemArgument("dbstyle", "d3d") if (checkWindowsVersion("vista"));
+
+		// ゲーム中キャンセル動作
+		kag.scflags.cancelInGame = 1;
+	}
+}
+
+//--------------------------------------------------------------
+// ゲーム詳細設定（ゲーム中からは変更されない）
+
+SystemHook.add("first.init", function() {
+	var set = function (value, tag, map, sw) {
+		sw = "-"+tag if (sw == "");
+		var opt = System.getArgument(sw);
+		opt = opt.toLowerCase() if (typeof opt == "String");
+		if (map instanceof "Dictionary") {
+			value = map[opt] if (opt != "" &amp;&amp; typeof map[opt] != "undefined");
+		} else {
+			value = map(value, opt);
+		}
+		kag[tag] = value;
+		//dm("setDetail", tag, value, sw, opt);
+	};
+	var yesno = %[ yes:true, no:false ];
+	var vcut  = %[ page:true, name:true,  no:false ];
+	var vpage = %[ page:true, name:false, no:false ];
+	var bdown = function (def, opt) {
+		return (opt == "" || +opt == 0) ? def : (+opt &lt; 100);
+	},  bdlv  = function (def, opt) {
+		if (opt == "" || +opt == 0) return def;
+		opt = +opt;
+		opt = 100 if (opt &gt; 100);
+		opt = 0   if (opt &lt; 0);
+		return opt;
+	};
+
+	//  ↓ゲーム設定値
+	set(true, "voicecut",     vcut);					// ボイスをカットを有効
+	set(true, "voicecutpage", vpage, "-voicecut");		// カットするタイミング（true:ページ消去時にカット, false:名前表示時にカット)
+	set(true, "nosewhenskip", yesno, "-noseinskip");	// スキップ時の単発SE (true:鳴らさない, false:鳴らす)
+	set(true, "afterauto",    yesno);					// 選択後の auto (true:継続, false:停止)
+	set(true, "afterskip",    yesno);					// 選択後の skip (true:継続, false:停止)
+	set(false,"bgmdown",      bdown);					// 音声再生時にBGM音量を(true:下げる, false:下げない)
+	set(80,   "bgmdownlevel", bdlv, "-bgmdown");		// 音声再生時にBGM音量を下げる率(%)
+}, 1);
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">Storages.tjs</span><span class="cb-meta">96 行 · 2770 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>/*
+検索パスの追加登録方法：
+ setupSubFolders([ サブフォルダ名, ... ]);
+  サブフォルダ名：data/以下のフォルダ名。サブサブフォルダ以下は"/"で区切る
+ */
+
+setupSubFolders([
+
+	"scenario/macro",
+	"scenario/test",
+	"scenario/体験版",
+
+	//体験版用素材登録フォルダ
+	"evimage/trial",
+
+	// スタッフロール用
+	"evimage/staffroll",
+
+	// 立ち絵分解用
+	//"fgimage/キャラ名",
+	"fgimage/恂",
+	"fgimage/迪希",
+	"fgimage/融",
+	"fgimage/碧織",
+	"fgimage/祥那",
+	"fgimage/菩乃花",
+	"fgimage/愛莉",
+	"fgimage/葵",
+	"fgimage/広常",
+	"fgimage/小町",
+	"fgimage/時子",
+	"fgimage/胤正",
+	"fgimage/得子",
+	"fgimage/義明",
+	"fgimage/美鈴",
+	"fgimage/美柚",
+	"fgimage/月子",
+
+
+	// アイキャッチ
+	"evimage/eyecatch",
+
+	// カットイン
+	"evimage/cutin",
+
+	// エフェクト
+	"evimage/effect",
+	"evimage/effect/rule",
+
+	// ＳＤ
+	"evimage/sd",
+
+
+	// サムネイル
+	"thum/save",
+//	"thum/scene",
+	"thum/gallery",
+
+	// 名前画像
+	"image/nameimage",
+	"image/scenemode",
+
+	//音声分類
+	"voice/システム",
+	"voice/01ゆき",
+	"voice/02みおり",
+	"voice/03あいり",
+	"voice/04さな",
+	"voice/05ほのか",
+	"voice/06あおい",
+	"voice/07とおる",
+	"voice/08こまち",
+	"voice/09ひろのぶ",
+	"voice/10かずまさ",
+	"voice/11ときこ",
+	"voice/12とくこ",
+	"voice/13よしあき",
+	"voice/14モブ",
+
+
+	// エフェクト
+	"evimage/battle",
+	"evimage/effect",
+	"rule/effect",
+
+	//効果音
+	"sound/sysse",
+
+	]);
+
+// 用語事典（xanadu）データ用フォルダ（data/language/）を検索パスに登録
+// ※ patch.xp3 は平坦展開のため、パッチ配布時は language/ 内のファイルを
+//   パッチ直下（平坦）に置くことで同じく bare name で解決される
+addArchive("language");
+
+
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">MyHistoryLayer.tjs</span><span class="cb-meta">925 行 · 53078 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>// HistoryLayer.tjs - メッセージ履歴レイヤ
+// Copyright (C)2001-2006, W.Dee and contributors  改変・配布は自由です
+
+/**
+ * ダイアログベースのヒストリレイヤ
+ */
+class MyHistoryLayer extends DialogLayer
+{
+	// 互換のためにあるが機能しない項目
+	var everypage, verticalView, maxPages;
+
+
+	var actionIndent = 16;
+	var actionOffset = 0;
+	var nameIndent  = 0;
+
+	var antialiased  = true;  // アンチエイリアス文字描画を行うか
+	var verticalView = false; // 縦書きかどうか
+	var autoReturn   = true;  // 自動的に改行するかどうか
+	var maxLines     = 2000;  // 最大保持行数
+
+	var data       = []; // 行データ ( リングバッファ )
+	var lineStart  = []; // 行表示開始位置 ( リングバッファ )
+	var actionInfo = []; // 履歴クリック情報 ( リングバッファ )
+
+	var dataStart = 0; // データの開始位置
+	var dataLines = 0; // データ中に含まれる行数 &lt; maxLines -1
+	var dataPos   = 0; // データ書き込み位置
+
+	// マージン設定は DialogLayer にはない
+	var marginL = 12;
+	var marginR = 12;
+	var marginT = 12;
+	var marginB = 12;
+
+	var fontName   = "ＭＳ ゴシック";
+	var fontBold   = true;
+	var fontHeight = 40;
+	var lineHeight = 26;
+	var relinePos_org = 0; // 改行位置
+	var limitPos_org  = 0; // 画面の端っこ位置
+	var relinePos     = 0; // 改行位置
+	var limitPos      = 0; // 画面の端っこ位置
+	var indentPos     = 0; // インデント位置
+	var indentOffset  = 0; // インデント位置補正用
+//	var repageLine    = 0; // 改ページ行数
+
+	var fadeTime      = 200; // フェード表示・消去時間
+
+	var historyColor     = 0xffffff; // 履歴文字色
+	var historyOverColor = 0xfd9618; // 履歴オーバー色
+
+	var stopVoiceAtOpen  = false; // 開くときに全音声を止める
+	var stopVoiceAtClose = -1;  // 閉じるときに全音声を止める(&lt;0:アクションを実行したときに止める, 0:止めない, &gt;0:常に止める)
+	var stopVoiceAtCloseOnThisSession;
+
+	var relineAfterName  = false; // 名前の表示の後に改行を入れるか
+	var doubleLineSpace  = true;  // ページの行間を２行分にするか
+
+	var scrollOffset; // スムーズスクロール用の現在の１ライン未満（0～lineHeight-1）の値
+	var lastDispStart; // textLayerが現在表示中のdispStart位置（スライダーのスクロールで無駄な画像更新を防ぐため）
+
+	var _dispStart = 0;
+	property dispStartMax  { getter { return dataLines - dispLines/*&lt;[XXX]*/+(_stored &amp;&amp; dataLines &lt; maxLines)/*[XXX]&gt;*/; } }
+	property dispStart {
+		getter { return _dispStart; }
+		setter(v) {
+			var max = dispStartMax;
+			v = max if (v &gt; max);
+			_dispStart = (v &gt;= 0) ? v : 0;
+		}
+	}
+	var dispLines = 0;
+
+	var currentLine = "";
+	var _currentText = ""; // セーブデータ参照用テキスト
+	property currentText { getter { return _currentText.replace(/\n/g, ""); } setter(v) { _currentText = v; dm("!"); } }
+	var currentName = "";
+
+	var currentAction    = void;
+	var currentActionExp = void;
+	var currentActionID  = 1;
+
+	var lastHighlightedActionID = 0;
+
+	var lastWheelTick; // 最後にホイールを操作した tick count
+
+	var storeState = false; // 状態を栞に保存するか
+
+	//	禁則文字
+	var wwFollowing = "%),:;]}｡｣ﾞﾟ。，、．：；゛゜ヽヾゝ"
+                "ゞ々’”）〕］｝〉》」』】°′″℃￠％‰"; // 行頭禁則文字
+	var wwFollowingWeak="!.?､･ｧｨｩｪｫｬｭｮｯｰ・？！ーぁぃぅぇぉっゃゅょゎァィ"
+                "ゥェォッャュョヮヵヶ"; // 行頭(弱)禁則文字
+	var wwLeading="\\$([{｢‘“（〔［｛〈《「『【￥＄￡"; // 行末禁則文字
+
+	wwFollowing += wwFollowingWeak;
+
+
+	var textLayer;
+	var baseLayer;
+	var uiStorage = "";
+	var uiLoaded  = false;
+	var bgOpacity = 128;
+	var bgColor   = 0;
+	var bgLayerType = ltTransparent;
+
+	// 機能ボタンの UIパーツ名デフォルト
+	var endPageName  = "end";
+	var topPageName  = "top";
+	var prevPageName = "pageup";
+	var nextPageName = "pagedown";
+	var prevLineName = "up";
+	var nextLineName = "down";
+	var closeName    = "close";
+	var sliderName   = "slider";
+	var actionName   = "action";
+	var baseName     = "base";
+
+	// 効果音
+	var opense,  opensebuf;
+	var closese, closesebuf;
+
+	function MyHistoryLayer(win, par) {
+		super.DialogLayer(win, par, "履歴レイヤ");
+		textLayer = new global.KAGLayer(win, this);
+		textLayer.name = "TextLayer";
+		textLayer.hitThreshold = 256; // イベントはすべて下のレイヤに流す
+
+		(HistoryLayer_config incontextof this)(); // configuration
+		(HistoryLayer_config_override incontextof this)()
+			if typeof global.HistoryLayer_config_override != "undefined";
+
+		fontUpdate();
+
+		cursor = window.cursorDefault;
+		clear();
+	}
+
+	function finalize() {
+		super.finalize(...);
+	}
+
+	// ラッパ : textLayer (KAGLayer) のネイティブ Font オブジェクトへ委譲する。
+	// 履歴レイヤ本体は DialogLayer ベースで描画用の実体イメージを持たないため、
+	// getTextWidth / getTextHeight（禁則処理・アクション情報の位置計算に必須）は
+	// 文字を実際に描画する textLayer 側の Font を使う。
+	// ただしコンストラクタ中（Layer→KAGLayer→…→DialogLayer の順で走る間に
+	// k2compat が this.font へアクセスする）は textLayer がまだ未生成のため、
+	// その間だけ継承元のネイティブ font を返す。
+	property font {
+		getter {
+			if (textLayer !== void) return textLayer.font;
+			return super.font;
+		}
+	}
+
+
+	function drawText()    { return textLayer.drawText(...); }
+
+
+	function fontUpdate(redraw = false) {
+		font.face = (fontName != "") ? fontName : window.chDefaultFace;
+		font.height = fontHeight;
+		font.bold = fontBold;
+		font.angle = 0;
+		updatePage() if (redraw &amp;&amp; enabled);
+	}
+
+	// 内容のクリア
+	function clear() {
+		lineStart  = [];
+		actionInfo = [];
+		dataStart  = 0;
+		dataLines  = 0;
+		dataPos    = 0;
+
+		data       = [];
+		lineStart  = [];
+		actionInfo = [];
+
+		currentLine = "";
+		_currentText = "";
+
+		currentAction    = void;
+		currentActionExp = void;
+		currentActionID  = 1;
+
+		lastHighlightedActionID = 0;
+
+		calcRelinePos();
+
+		_ctclear = true;
+		_stored  = false;
+	}
+
+	function save() {
+		// 履歴の栞への保存のコードは ゆん氏からいただきました。
+		// この場を借りてお礼申し上げます。
+		if(!storeState) return void;
+		var dic = %[];
+
+		(dic.lineStart  = []).assignStruct(lineStart);
+		(dic.actionInfo = []).assignStruct(actionInfo);
+		(dic.data       = []).assignStruct(data);
+
+		dic.dataStart				= dataStart;
+		dic.dataPos					= dataPos;
+		dic.dataLines				= dataLines;
+		dic.currentLine				= currentLine;
+		dic.currentText				= _currentText;
+		dic.currentAction			= currentAction;
+		dic.currentActionExp		= currentActionExp;
+		dic.currentActionID			= currentActionID;
+		dic.lastHighlightedActionID	= lastHighlightedActionID;
+		return dic;
+	}
+
+	function load(dic) {
+		if(!storeState) return;
+		if(dic === void) return;
+
+		lineStart.assignStruct( dic.lineStart);
+		actionInfo.assignStruct(dic.actionInfo);
+		data.assignStruct(      dic.data);
+
+		dataStart				= dic.dataStart;
+		dataPos					= dic.dataPos;
+		dataLines				= dic.dataLines;
+		currentLine				= dic.currentLine;
+		_currentText			= dic.currentText;
+		currentAction			= dic.currentAction;
+		currentActionExp		= dic.currentActionExp;
+		currentActionID			= dic.currentActionID;
+		lastHighlightedActionID	= dic.lastHighlightedActionID;
+		calcRelinePos();
+	}
+
+	function calcRelinePos() {
+		relinePos = relinePos_org = width - marginL - marginR;
+		//	改ページの基準となる行数を計算
+		limitPos = limitPos_org = width - marginL;
+//		repageLine	= (height - marginT - marginB) \ lineHeight;
+	}
+
+	function setOptions(elm) {
+		super.setOptions(...);
+
+		// マージン上書き
+		marginL = +elm.marginl if elm.marginl !== void;
+		marginT = +elm.margint if elm.margint !== void;
+		marginR = +elm.marginr if elm.marginr !== void;
+		marginB = +elm.marginb if elm.marginb !== void;
+
+		// フォント関連
+		fontName     =  elm.fontname     if elm.fontname     !== void;
+		fontBold     = +elm.fontbold     if elm.fontbold     !== void;
+		fontHeight   = +elm.fontheight   if elm.fontheight   !== void;
+		lineHeight   = +elm.lineheight   if elm.lineheight   !== void;
+		fontUpdate();
+
+		// その他
+//		verticalView = +elm.verticalview if elm.verticalview !== void;
+//		everypage    = +elm.everypage    if elm.everypage    !== void;
+		autoReturn   = +elm.autoreturn   if elm.autoreturn   !== void;
+
+		maxLines     = +elm.maxlines     if elm.maxlines     !== void;
+		storeState   = +elm.storestate   if elm.storestate   !== void;
+		actionIndent = +elm.actionindent if elm.actionindent !== void;
+		nameIndent   = +elm.nameindent   if elm.nameindent   !== void;
+		relineAfterName = +elm.relineaftername if elm.relineaftername !== void;
+		doubleLineSpace = +elm.doublelinespace if elm.doublelinespace !== void;
+
+		fadeTime     = +elm.fadetime     if elm.fadetime     !== void;
+
+		// UI関連
+		uiLoaded = false if (elm.storage != "" &amp;&amp; uiStorage != elm.storage);
+		uiStorage    =  elm.storage      if elm.storage      !=  "";
+		bgColor      =  elm.bgcolor      if elm.bgcolor      !== void;
+		bgOpacity    =  elm.bgopacity    if elm.bgopacity    !== void;
+		bgLayerType  =  Scripts.eval(elm.type) if elm.type   !== void;
+
+		// パーツ名
+		topPageName  =  elm.toppage      if elm.toppage      !== void;
+		endPageName  =  elm.endpage      if elm.endpage      !== void;
+		prevPageName =  elm.prevpage     if elm.prevpage     !== void;
+		nextPageName =  elm.nextpage     if elm.nextpage     !== void;
+		prevLineName =  elm.prevline     if elm.prevline     !== void;
+		nextLineName =  elm.nextline     if elm.nextline     !== void;
+		closeName    =  elm.close        if elm.close        !== void;
+		sliderName   =  elm.slider       if elm.slider       !== void;
+		actionName   =  elm.action       if elm.action       !== void;
+		baseName     =  elm.base         if elm.base         !== void;
+
+		// 効果音
+		opense       =  elm.opense       if elm.opense       !== void;
+		closese      =  elm.closese      if elm.closese      !== void;
+		opensebuf    = (elm.opensebuf  !== void) ? +elm.opensebuf  : kag.numSEBuffers - 1;
+		closesebuf   = (elm.closesebuf !== void) ? +elm.closesebuf : kag.numSEBuffers - 1;
+
+		makeButtons() if (elm.uiload);
+	}
+	// alias
+	function setPosition() { super.setPosition(...); setOptions(...); }
+	function makeButtons() {
+		if (uiLoaded) return;
+		var elm = %[ bgcolor:bgColor, bgopacity:bgOpacity,
+					 color:frameColor, opacity:frameOpacity,
+					 storage:uiStorage, visible:false,
+					 marginl: marginL, marginr: marginR,
+					 margint: marginT, marginb: marginB
+					 ];
+
+		var vis = visible;
+		if (uiStorage != "") uiload(elm);
+		else setPosition(elm);
+		visible = vis;
+
+		with (textLayer) {
+			.setImagePos(0, 0);
+			.setImageSize(width, height);
+			.setPos(0, 0, width, height);
+			.visible = true;
+		}
+		if (baseName != "") {
+			baseLayer = names[baseName];
+			if (baseLayer !== void) with (baseLayer) {
+				.type = bgLayerType;
+				.setImageSize(.width, .height);
+			}
+		} else baseLayer = void;
+		if (actionName != "") {
+			var mark = names[actionName];
+			if (mark !== void) with (mark) {
+				.visible = false;
+				actionOffset = (actionIndent &lt; 0) ? (-actionIndent + .width) : -(actionIndent + .width);
+			}
+		}
+		if (sliderName != "") {
+			setButtonProp(sliderName, "focusable", false); // フォーカスを受け取らないように
+			var slider = names[sliderName];
+			if (slider !== void) with(slider) {
+				.onChange = this.onSliderChange;
+			}
+		}
+
+		calcRelinePos();
+		uiLoaded = true;
+	}
+
+	property lastLine {
+		getter       { return data[dataPos]; }
+		setter(line) { data[dataPos] = line; }
+	}
+	property lastLineStart {
+		getter       { return lineStart[dataPos]; }
+		setter(ls)   { lineStart[dataPos] = ls; }
+	}
+	property lastAction {
+		getter       { return actionInfo[dataPos]; }
+		setter(n)    { actionInfo[dataPos] = n;    }
+	}
+
+	// n 番目の行のデータの位置を得る
+	function getLineOffset(n) {
+		n += dataStart;
+		n -= maxLines if n &gt;= maxLines;
+		return n;
+	}
+	function getLine(n)       { return data[      getLineOffset(n)]; }
+	function getLineStart(n)  { return lineStart[ getLineOffset(n)]; }
+	function getActionInfo(n) { return actionInfo[getLineOffset(n)]; }
+
+	function endAction() {
+		if (currentAction === void) return;
+		// 現在のアクションがすでにある場合
+		var ca = currentAction;
+		var last = ca[ca.count - 1];
+		last.end = font.getTextWidth(currentLine);
+
+		// アクションマーク分
+		var mark = names[actionName];
+		if (mark !== void &amp;&amp; ca[0].first) {
+		}
+	}
+
+	function setLastAction(first) {
+		currentAction = [] if (currentAction == void);
+		var last    = currentAction[currentAction.count] = %[];
+		currentActionID++ if first;
+		with (last) {
+			.start  = font.getTextWidth(currentLine);
+			.action = currentActionExp;
+			.id     = currentActionID;
+			.first  = first;
+		}
+	}
+
+	function setNewAction(action) {
+		// アクションを新規に設定する
+		if (action == "" || action === void) return;
+		endAction();
+		currentActionExp = action;
+		setLastAction(true);
+	}
+
+	function continueAction() {
+		setLastAction(false) if (currentActionExp !== void);
+	}
+
+	function clearAction() {
+		endAction();
+		currentActionExp = void;
+	}
+
+	var _stored = false, _ctclear = true;
+	function internalStore(ch, clr = false) {
+		_stored = true;
+		_ctclear = clr;
+		if (!autoReturn) {
+			// 自動改行を行わない場合
+			currentLine += ch;
+		} else {
+			// 自動改行を行う場合
+			var len;
+			if((len = font.getTextWidth(currentLine += ch)) &gt;= relinePos)
+			{
+				var curlen = currentLine.length;
+				var lastch = curlen &gt;= 2 ? currentLine[curlen - 2] : '';
+
+				if(((lastch=='' || wwLeading.indexOf(lastch)==-1) &amp;&amp;
+					wwFollowing.indexOf(ch)==-1) ||
+					(lastch!='' &amp;&amp; wwFollowingWeak.indexOf(lastch)!=-1 &amp;&amp;
+						wwFollowingWeak.indexOf(ch)!=-1) || len &gt; limitPos)
+				{
+					// 最後に描画したのが行末禁則文字でない場合
+					// しかもこれから描画するのが行頭禁則文字でない場合
+					// または弱禁則文字が連続していない場合
+					// はたまたこれから描画するのが強禁則文字ではなくて、
+					// 確実に 右端を越える場合
+					// ( この場合は余白は考えない )
+					//			  追加した文字を取り除く
+					currentLine = currentLine.substring(0, currentLine.length - ch.length);
+					reline(false);
+					currentLine = ch;
+				}
+			}
+		}
+	}
+	function store(ch) {
+		if (_ctclear) _currentText = "";
+		_currentText += ch;
+		internalStore(ch, false);
+	}
+	function storeNameFilter(name) {
+//		var spc = (name.length == 1 ? "　" : name.length == 2 ? " " : "";
+//		return @"【${spc}${name}${spc}}】";
+		return name;
+	}
+	function storeName(name) {
+		currentName = name;
+		if (name == "" || ((string)name).trim() == "") return;
+		name = storeNameFilter(name);
+		var indent = getNameIndent(name);
+		indentOffset  = -indent;
+		lastLineStart -= indent;
+		relinePos     += indent;
+		internalStore(name, true);
+		reline(false) if (relineAfterName);
+	}
+	function getNameIndent(text) { return nameIndent; }
+
+	//	改ページ
+	function repage(force = false) {
+		if (force) _currentText = "";
+		else _ctclear = true;
+	}
+
+	// 改行
+	function reline(dl = true) {
+		reline(false) if (dl &amp;&amp; !_stored &amp;&amp; doubleLineSpace);
+		_stored = false;
+//		_ctclear = true if dl;
+		_currentText += "\n" if (dl &amp;&amp; _currentText != "");
+
+		endAction();
+		lastLine = currentLine;
+		lastAction = currentAction;
+
+		// 自動改行オフの場合ははみ出ていないかチェック
+		if (!autoReturn &amp;&amp; currentLine != "") {
+			var x = marginL + lastLineStart + font.getTextWidth(currentLine);
+			if (x &gt; width - marginR) {
+				var msg = "バックログがマージン領域から溢れている可能性があります："+currentLine;
+				if (typeof window.errorCmd == "Object")
+					/**/   window.errorCmd(msg);
+				else dm(msg);
+			}
+		}
+
+		dataPos++;
+		if(dataPos &gt;= maxLines) dataPos=0;
+		data[dataPos] = void;
+		lineStart[dataPos] = indentPos;
+		actionInfo[dataPos] = void;
+
+		limitPos = limitPos_org - indentPos;
+		relinePos = relinePos_org - indentPos;
+		indentOffset = 0;
+		if (dataPos ==   dataStart) dataStart++;
+		if (dataStart &gt;= maxLines)  dataStart = 0;
+		if (dataLines &lt;  maxLines)  dataLines++;
+
+		currentAction = void;
+		currentLine = '';
+		continueAction();
+	}
+	function autoReline() {
+		if (!autoReturn) reline();
+	}
+
+	function preIndent() {
+		var w = font.getTextWidth("　");
+		lastLineStart -= w;
+		indentOffset -= w;
+	}
+
+	function beginIndent() {
+		// 現在位置にインデントを設定
+		indentPos = font.getTextWidth(currentLine) + indentOffset;
+	}
+
+	function endIndent() {
+		// インデントを解除
+		indentPos = 0;
+	}
+
+	function clearBack(n) {
+		with (textLayer) {
+			var isAll = (n === void);
+			.face = dfAlpha;
+			.fillRect(/*x*/0,           /*y*/(isAll ? 0            : (n * lineHeight + marginT)),
+					  /*w*/.imageWidth, /*h*/(isAll ? .imageHeight : lineHeight), /*col*/ 0x00000000);
+		}
+	}
+
+	function dispInit() {
+		setClickHook(true);
+		window.hideMessageLayerByUser();
+
+		// 全部再描画と初期設定
+		makeButtons(); // ボタンを作成
+
+		lastLine = currentLine;
+		endAction();
+		lastAction = currentAction;
+
+		antialiased = window.chDefaultAntialiased;
+
+		dispLines = (height - marginT - marginB) \ lineHeight;
+		dispStart = canScroll ? dispStartMax : 0;
+
+		lastDispStart = -1;
+		scrollOffset = 0;
+
+		// textLayerのクリップのための処理（互換優先のため，かなり無駄な領域ががあります）
+		with (textLayer) {
+			.imageHeight = height + lineHeight;
+			.height = dispLines * lineHeight;
+			.top = marginT;
+			.imageTop = -marginT;
+		}
+
+		// スライダ上限下限
+		if (canScroll) {
+			setButtonProp(sliderName, "min", 0);
+			setButtonProp(sliderName, "max", dispStart * lineHeight);
+		}
+		updatePage();
+
+		enabled = true;
+		if (baseLayer !== void) with (baseLayer) {
+			.parent   = this.parent;
+			.absolute = this.absolute-1;
+//			.visible = true;
+		}
+		opacity = 255;
+		visible = true;
+
+		setMode();
+		focus();
+		lastWheelTick = 0;
+		cursor = window.cursorDefault;
+
+		stopAllVoice() if (stopVoiceAtOpen);
+		stopVoiceAtCloseOnThisSession = (stopVoiceAtClose &gt; 0);
+		kag.se[opensebuf].play(%[storage:opense]) if (opense !== void);
+
+		if (fadeTime &gt; 0) {
+			startByKey = false;
+			enabled = false;
+			window.stopAction (this);
+			window.beginAction(this, %[ opacity:%[ handler:MoveAction, start:(opacity=0), value:255, time:fadeTime ] ],
+							   function { enabled = true; focus(); } incontextof this, true);
+		}
+	}
+
+	function dispUninit() {
+		if (!visible) return;
+
+		// window から呼ばれる
+		removeMode();
+		enabled = false;
+
+		stopAllVoice() if (stopVoiceAtCloseOnThisSession);
+		kag.se[closesebuf].play(%[storage:closese]) if (closese !== void);
+
+		if (fadeTime &gt; 0) {
+			window.stopAction (this);
+			window.beginAction(this, %[ opacity:%[ handler:MoveAction, start:255, value:0, time:fadeTime ] ],
+							   dispUninit2, true);
+		} else dispUninit2();
+	}
+	function dispUninit2() {
+		if (!isvalid this) return;
+		setClickHook(false);
+		visible = false;
+//		baseLayer.visible = false if (baseLayer !== void);
+		window.showMessageLayerByUser();
+	}
+
+	property visible {
+		setter(v) {     super.visible = v; if (baseLayer !== void) baseLayer.visible = v; }
+		getter { return super.visible; }
+	}
+	property opacity {
+		setter(v) {     super.opacity = v; if (baseLayer !== void) baseLayer.opacity = v; }
+		getter { return super.opacity; }
+	}
+
+
+	function stopAllVoice() {
+		if (typeof global.world_object != "undefined" &amp;&amp;
+			typeof global.world_object.env != "undefined" &amp;&amp;
+			typeof global.world_object.env.stopAllVoice != "undefined")
+			/*  */ global.world_object.env.stopAllVoice();
+	}
+
+	function drawActionMark(x, y, n, over=false) {
+		var ai = getActionInfo(n + dispStart);
+		var mark = names[actionName];
+		// アクションが無い場合表示しない
+		if (ai === void || !ai[0].first || mark === void) return;
+		with (mark) {
+			x += ai[0].end - .width if (actionOffset &gt;= 0);
+			textLayer.operateRect(x + actionOffset, y,
+								  mark, (over ? .width*2 : 0), 0, .width, .height);
+		}
+	}
+	function drawLineTextAndMark(x, y, n, over, col, line) {
+		drawText(x, y, line, col, 255, antialiased);
+		drawActionMark(x, y, n, over);
+	}
+	function drawLine(n, over=false, *) {
+		// 表示行 n を描画する
+		var line      = getLine(     n + dispStart);
+		var linestart = getLineStart(n + dispStart);
+
+		var x = marginL + linestart;
+		var y = n*lineHeight + marginT;
+		var col = over ? historyOverColor : historyColor;
+		drawLineTextAndMark(x, y, n, over, col, line, *);
+	}
+
+	function drawPage() { dm("no implement: MyHistoryLayer.drawPage()"); }
+
+	function updatePage(move = 0) {
+		if (move !== 0) {
+			var to = (dispStart + move);
+			dispStart = to;
+			if (to != dispStart) {
+				scrollOffset = 0; // 端に到達
+				textLayer.imageTop = -marginT; // [XXX]
+			}
+		}
+		//dm("updatePage", dispStart, scrollOffset);
+		clearActionHighlights(false);
+		clearBack();
+		for(var i = 0, cnt = dispLines+1; i &lt; cnt; i++) drawLine(i);
+		updateButtonState();
+	}
+
+	function getLineNumFromPos(y) {
+		var line = (y - marginT + scrollOffset) \ lineHeight;
+		var maxl = (dataLines &lt; dispLines) ? dataLines : (dispLines+(scrollOffset?1:0));
+		if (line &lt; 0 || line &gt;= maxl) return void; // はみ出ている
+		return line;
+	}
+	function getActionInfoFromPos(x, y) {
+		// x,y 位置のアクション ID を得る
+		if (y &lt; marginT || y &gt;= marginT + dispLines * lineHeight) return;
+		var line = getLineNumFromPos(y);
+		if (line === void) return;
+		var pos = line + dispStart;
+		var ai = getActionInfo(pos);
+		var ls = getLineStart( pos);
+
+		if(ai === void) return void; // 情報がない
+		var p = x - (marginL + ls);
+		for(var i = ai.count - 1; i &gt;= 0; i--) with (ai[i]) {
+			if (.end === void) continue; // 行が完結していない
+			var s = .start, e = .end;
+			// アクションマーク分も含める
+			if (.first &amp;&amp; actionOffset != 0) {
+				if (actionOffset &lt; 0) s += actionOffset;
+				else                  e += actionOffset;
+			}
+			if (s &lt; p &amp;&amp; p &lt;= e) return ai[i];
+		}
+		return void;
+	}
+
+	function getActionLines(id) {
+		var ret = [];
+		if (id == 0) return ret;
+		var max = (dataLines &lt;= dispLines) ? dataLines : (dispLines+(scrollOffset?1:0));
+		for(var i = 0; i &lt; max; i++) {
+			var ai = getActionInfo(i + dispStart);
+			if (ai === void) continue;
+			for(var j = ai.count - 1; j &gt;= 0; j--) {
+				var info = ai[j];
+				ret.add(i) if (info.end !== void &amp;&amp; info.id == id);
+			}
+		}
+		return ret;
+	}
+
+	function updateActionLines(id, *) {
+		var lines = getActionLines(id);
+		for (var i = 0; i &lt; lines.count; i++) clearBack(lines[i]);
+		for (var i = 0; i &lt; lines.count; i++) drawLine( lines[i], *);
+	}
+
+	// 画面上にある ID で示された ID をすべて ハイライトする
+	function highlightAction(id) {
+		lastHighlightedActionID = id;
+		updateActionLines(id, true);
+	}
+
+	// 画面上にある lastHighlightedActionID で示されたハイライト表示をすべて消す
+	function clearActionHighlights(update = true) {
+		if (lastHighlightedActionID == 0) return;
+		updateActionLines(lastHighlightedActionID) if update;
+		lastHighlightedActionID = 0;
+		cursor = window.cursorDefault;
+	}
+
+	function setButtonProp(name, prop, value) {
+		var target = names[name];
+		target[prop] = value if (target !== void);
+	}
+
+	var nowUpdating;
+	function updateButtonState() {
+		nowUpdating = true;
+		var up = canScrollUp, down = canScrollDown;
+		setButtonProp(prevPageName, "enabled", up);
+		setButtonProp(prevLineName, "enabled", up);
+		setButtonProp(topPageName,  "enabled", up);
+		setButtonProp(endPageName,  "enabled", down);
+		setButtonProp(nextPageName, "enabled", down);
+		setButtonProp(nextLineName, "enabled", down);
+
+		setButtonProp(sliderName,   "enabled", canScroll);
+		setButtonProp(sliderName,   "position", dispStart * lineHeight + scrollOffset);
+		nowUpdating = false;
+	}
+
+	property canScroll     { getter { return dispStartMax &gt; 0; } }
+	property canScrollUp   { getter { return canScroll &amp;&amp; (dispStart &gt; 0 || scrollOffset); } }
+	property canScrollDown { getter { return canScroll &amp;&amp; (dispStart &lt; dispStartMax || scrollOffset); } }
+
+	function scrollDown()  { if (canScrollDown) updatePage( 1); }
+	function scrollUp()    { if (canScrollUp)   updatePage(-1); }
+	function nextPage()    { if (canScrollDown) updatePage( dispLines); }
+	function prevPage()    { if (canScrollUp)   updatePage(-dispLines); }
+	function endPage()     { if (canScroll) { dispStart = dispStartMax; scrollOffset = 0; updatePage(); } }
+	function topPage()     { if (canScroll) { dispStart = 0;            scrollOffset = 0; updatePage(); } }
+
+	function hide() {
+		releaseCapture();
+		window.hideHistory();
+	}
+
+	function execButton(name) {
+		switch (name) {
+		case endPageName:  endPage();    break;
+		case topPageName:  topPage();    break;
+		case prevPageName: prevPage();   break;
+		case nextPageName: nextPage();   break;
+		case prevLineName: scrollUp();   break;
+		case nextLineName: scrollDown(); break;
+		case closeName:    hide();       break;
+		}
+	}
+	function onButtonClick(num) {
+		super.onButtonClick(num);
+		var target = this.links[num].object;
+		if (target === void) return;
+		execButton(target.name);
+	}
+
+	function onSliderChange(pos, drag) { //sender, pos) {
+		if(!canScroll || nowUpdating) return;
+		scrollOffset = pos % lineHeight;
+		dispStart    = pos \ lineHeight;
+		textLayer.imageTop = -marginT -scrollOffset;
+		if (lastDispStart &lt; 0 || dispStart != lastDispStart) {
+			// [TODO] lastDispStartを見て既に表示しているテキストから差分のみの更新にできないか
+			lastDispStart = dispStart;
+			updatePage();
+		}
+	}
+
+	// 開く処理 (DialogLayerから呼ばれる)
+	function open() {
+		// super.open() は呼ばない
+	}
+	// 閉じる処理 (DialogLayerから呼ばれる)
+	function close() {
+		hide();
+		// super.close() は呼ばない
+	}
+
+
+
+	function onMouseUp(x, y, button, shift) {
+		if (button == mbLeft) {
+			var n = getActionInfoFromPos(x,y);
+			if (n !== void) {
+				Scripts.eval(n.action);
+				stopVoiceAtCloseOnThisSession = true if (stopVoiceAtClose &lt; 0);
+			}
+		} else super.onMouseUp(...);
+	}
+
+	function onMouseMove(x, y, shift) {
+		var n = getActionInfoFromPos(x,y);
+		n = (n === void) ? 0 : n.id;
+		if (lastHighlightedActionID != n) {
+			clearActionHighlights();
+			highlightAction(n);
+//			lastHighlightedActionID = n;
+			if (n) cursor = window.cursorPointed;
+		}
+		super.onMouseMove(...);
+	}
+
+	function onMouseLeave() {
+		clearActionHighlights();
+		super.onMouseLeave(...);
+	}
+
+	function onKeyPress(key) {
+		super.onKeyPress(...);
+	}
+
+	var startByKey;
+	function onKeyDown(key)
+	{
+		if (startByKey) {
+			startByKey = false;
+			return;
+		}
+		window.hideMouseCursor();
+
+		switch (key) {
+		case VK_DOWN:  scrollDown(); break;
+		case VK_UP:    scrollUp();   break;
+
+		case VK_LEFT:  
+		case VK_PRIOR: prevPage();   break;
+
+		case VK_RIGHT: 
+		case VK_NEXT:  nextPage();   break;
+
+		case VK_HOME:  topPage();    break;
+		case VK_END:   endPage();    break;
+
+		case VK_ESCAPE:
+		case VK_RETURN:
+		case VK_SPACE: hide();       break;
+
+		default:
+			kag.preProcessKeys(key);
+		}
+	}
+
+	function windowMouseWheel(shift, delta, x, y)
+	{
+		// ウィンドウのホイール操作メッセージがここに流される
+		var currenttick = System.getTickCount();
+		delta = delta \ 120;
+		/* くるくる回しているうちにいきなり履歴が閉じたりしないような仕掛け */
+		if (delta &lt; 0 &amp;&amp; currenttick - lastWheelTick &gt; 150 &amp;&amp; !canScrollDown) hide();
+		else if (delta &lt; 0 &amp;&amp; canScrollDown) while (delta++) scrollDown(); // 手前
+		else if (delta &gt; 0 &amp;&amp; canScrollUp)   while (delta--) scrollUp();   // 奥
+		lastWheelTick = currenttick;
+	}
+}
+
+global.HistoryLayer = MyHistoryLayer;
+
+// historyopt タグを追加
+addKagHandler("historyopt", function(elm) {
+	elementSysSE(elm, "history", [ "open", "close" ]);
+	with (historyLayer) {
+		if (elm.storage != "" &amp;&amp; typeof .execDialogHook == "undefined") {
+			.execDialogHook = true;
+			SystemHook.add("execdialog.start", .makeButtons);
+		}
+		.setOptions(elm);
+	}
+	return 0;
+}, true);
+</code></pre>
+</details>
+<h3 class="ap-h3" id="src-ui">界面定义：ks / csv / func</h3>
+<details class="code-box">
+<summary><span class="cb-name">custom.ks</span><span class="cb-meta">152 行 · 8488 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>*
+	; 選択肢配置領域の指定
+	;[selopt left=0 top=60 width=800 height=360 shadow bold shadowColor=0 color=0xCBCACB overColor=0xFFFFFF]
+	;normal="select_normal" over="select_over" entersebuf=8 clicksebuf=9
+	;enterse='' clickse=''
+	;[eval] System.inform("=== main/custom.ks loaded ==="); [/eval]
+
+	[selopt top=120 height=400 fadetime=300 shadow shadowColor=0 color=0xFFFFFF overColor=0xFF8080 normal="select@base__off%base" over="select@base__on%base" sename="branch"]
+
+	; ヒストリレイヤの uipsd
+	[historyopt storage=backlog]
+
+	; ゲーム中の右クリックメニューのデフォルト設定を変更
+	[sysrclickopt enabled=true call=true storage=sysmenu.ks target="*sysfrom_rclick"]
+
+	; メッセージウィンドウ
+	[meswinopt opacity=255 leyer=message0 transparent=true visible=false namealign=-1 namevalign=0]
+
+	; 用語事典（xanadu）
+	[encyclopedia color=0xFFC0C0 ident="{" storage="!xanadu.csv"]
+
+	[addSysScript name="game" storage="start"]
+
+	;; システム画面
+	[addSysScript name="sysmenu" storage="sysmenu"]
+
+	;; タイトル画面のフック
+	[addSysScript name="title.from.option"    storage="custom*title_back"]
+	[addSysScript name="title.from.load"      storage="custom*title_back"]
+	[addSysScript name="title.from.cgmode"    storage="custom*title_back"]
+	[addSysScript name="title.from.soundmode" storage="custom*title_back"]
+	[addSysScript name="title.from.scenemode" storage="custom*title_back"]
+	[addSysScript name="title.from.xanadu"    storage="custom*title_back"]
+	[addsyshook   name="title.loop" storage="custom" target="*title"]
+
+	;; ロゴ表示
+	[addsyshook name="first.logo" storage="custom" target="*logo" call]
+
+	;; 終了時フック
+	[addsyshook name="exit.begin" storage="custom" target="*exit"     call]
+	[addsyshook name="exit.end"   storage="custom" target="*exit_end" call]
+
+	;; ゲーム開始時フック
+	[addsyshook name="title.game" storage="custom" target="*gamestart" call]
+
+	;; メッセージ窓復帰
+	[addsyshook name="save.page.done"   storage="custom" target=*meswinvis call]
+	[addsyshook name="load.page.done"   storage="custom" target=*meswinvis call]
+	[addsyshook name="option.page.done" storage="custom" target=*meswinvis call]
+	[addsyshook name="xanadu.page.done" storage="custom" target=*meswinvis call]
+
+	[addsyshook name="scenemode.start.restore" storage="custom" target="*title_bgm" call]
+	[addsyshook name="scenemode.restore"   storage="custom" target=*scene_restore call]
+
+	[syscover color=0xFFFFFF visible=true]
+	[macro name=title_bgm][bgm01 *][endmacro]
+	[return]
+
+*logo
+	[stoptrans]
+	[clearlayers]
+	[backlay]
+	[title_bgm paused]
+
+	[clickskip enabled=true]
+
+	[ev file=lasslogo notrans sync]
+	[syscover color=0xFFFFFF visible=false time=500]
+	[wait time=2000]
+
+	[allimage hide fade=500 sync]
+
+	[return]
+
+*title_bgm
+	[title_bgm]
+	[return]
+
+*title_init
+	[eval exp='System.doCompact(clAll)']
+	[eval exp='tf.isReplay=false']
+	[title_bgm]
+;;	[cvmode enabled=false]
+	[meswinvisible reset]
+	[rclick enabled=false jump=false call=false]
+	[locklink]
+	[dialog name=title]
+
+	[stoptrans]
+	[clickskip enabled=false]
+
+	[clearlayers page=back]
+	[return]
+*title_quick
+	[call target=*title_init]
+	[syspage uiload page=fore]
+	[jump target=*title_wait]
+
+*title_blackout
+	[bgm stop time=500]
+	[begintrans]
+	[allimage hide delete]
+	[clearlayers page=back]
+	[endtrans trans=crossfade time=500]
+	[return]
+
+
+*title_back
+	[call target=*title_blackout]
+*title
+	[call target=*title_init]
+	[syspage uiload page=back]
+	[systrans  name="title.page" method=crossfade time=300]
+	[wt]
+*title_wait
+	[unlocklink]
+	[current page=fore layer=message0]
+
+	[jump storage="title.ks" target=*wait]
+
+*scene_restore
+;;	[cvmode enabled=false]
+	[eval exp='tf.isReplay=false']
+	;そのまま下へ
+*gamestart
+	[call target=*title_blackout]
+	[return]
+
+*meswinvis
+	[return cond=!tf.meswinvis_restore]
+	[eval exp='tf.meswinvis_restore=void']
+	[current layer=message0 page=fore]
+	[meswinvisible restore]
+	[syspage current page=fore]
+	[return]
+
+*exit_end
+;;	[fadeoutse time=&amp;tf.fadetime*0.3 buf=&amp;tf.sebuf]
+;;	[ws buf=&amp;tf.sebuf canskip]
+	[return]
+
+*exit
+	[dialog action=onExit]
+	[call storage="sysmenu.ks"     target="*exit"]
+;;	[call storage="crossvision.ks" target="*exit"]
+
+	[eval exp='tf.noendsewait=true']
+
+	;; 終了時のフェード時間をここで設定
+	[eval exp='tf.fadetime=750']
+	[return]
+
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">title.ks</span><span class="cb-meta">83 行 · 2652 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>*init|タイトル
+	[eval exp='tf.recollect = 0']
+	[startanchor cond=!kag.startAnchorEnabled]
+
+*start|
+	[eval exp='tf.playmovie = false']
+	[sysinit]
+	[syscurrent name="title"]
+	[syshook name="title.init"]
+
+	[clickskip enabled]
+
+	[init]
+	[clearlayers page=fore]
+	[backlay]
+	[stopbgm]
+	[stopvideo]
+	[video visible=false]
+
+*restore
+	; 回想モードに強制遷移
+	[sysjump from="game" to="scenemode" cond=tf.recollect]
+
+	[syshook name="title.start"]
+
+*logo
+	[syshook name="title.logo"]
+
+*movie
+	[syshook name="title.movie"]
+
+*loop
+	[syshook name="title.loop"]
+
+*wait
+	[s]
+	[s]
+
+*select
+	[select]
+	[s]
+
+*extra
+	[syshook name="title.extra"]
+	[s]
+	[s]
+
+*load
+	[sysjump from="title" to="load"]
+	[jump target=*wait]
+
+*option
+	[sysjump from="title" to="option"]
+	[jump target=*wait]
+
+*cgmode
+	[sysjump from="title" to="cgmode"]
+	[jump target=*wait]
+
+*scenemode
+	[sysjump from="title" to="scenemode"]
+	[jump target=*wait]
+
+*soundmode
+	[sysjump from="title" to="soundmode"]
+	[jump target=*wait]
+
+*soundmode2
+	[sysjump from="title" to="soundmode2"]
+	[jump target=*wait]
+
+*xanadu
+	[sysjump from="title" to="xanadu"]
+	[jump target=*wait]
+
+; はじめから
+*game
+	[syshook name="title.game"]
+	[clearvar]
+	[historyopt uiload]
+	[sysinit]
+	[sysjump from="title" to="game"]
+	[jump target=*wait]
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">xanadu.ks</span><span class="cb-meta">72 行 · 2674 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>; 
+; 辞書画面
+;
+
+*start_title
+	[dialog name="xanadu" fromTitle=1]
+	[jump target=*page]
+
+*start_extra
+	[dialog name="xanadu" fromTitle=2]
+	[jump target=*page]
+
+*start_game
+	[history enabled=false]
+	[dialog name="xanadu"]
+
+*page
+	[sysse name="xanadu.view"]
+	[stoptrans]
+	[backlay]
+
+	[syshook name="xanadu.page.init"]
+	[syspage uiload page=back]
+
+	[systrans name="xanadu.page" method=crossfade time=300]
+	[wt]
+
+	[syspage current page=fore]
+	[rclick enabled jump storage="" target=*back]
+
+	[syshook name="xanadu.page.done"]
+	[s]
+
+*back
+	[sysse name="xanadu.close"]
+	[dialog action="onBack"]
+	[jump target=*to_extra cond=&amp;'Current.propget("fromTitle")==2']
+	[jump target=*to_title cond=&amp;'Current.propget("fromTitle")']
+
+; ゲームに戻る
+*to_game
+	[sysjump from="xanadu" to="game" back]
+
+; エクストラに戻る
+*to_extra
+	[sysjump from="xanadu" to="extra" back]
+
+; タイトルに戻る
+*to_title
+	[sysjump from="xanadu" to="title" back]
+
+
+; 復帰処理
+*return
+	[backlay]
+	[syspage free page=back]
+	[syshook name="xanadu.close.init"]
+
+	[systrans name="xanadu.close" method=crossfade time=300]
+	[wt]
+
+	[syshook name="xanadu.close.done"]
+	[sysrestore]
+	[return]
+
+
+*sysfrom_title
+	[sysjump from="title" to="xanadu"]
+*sysfrom_extra
+	[sysjump from="extra" to="xanadu"]
+*sysfrom_game
+	[sysjump from="game"  to="xanadu"]
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">title.csv</span><span class="cb-meta">29 行 · 2628 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>type,はじめ,button,765,54,494,131
+type,つづき,button,765,124,494,131
+type,設定,button,765,194,494,131
+type,終了,button,765,264,494,131
+type,シーン,button,765,334,494,131
+type,cg,button,765,404,494,131
+type,bgm,button,765,474,494,131
+type,bgm2,button,765,544,494,131
+type,xanadu,button,765,614,494,131
+type,背景(デフォルト),base,0,0,1280,720
+file,はじめ,title@はじめ%button;over,0,0,494,131,over
+file,はじめ,title@はじめ%button;normal,24,31,442,64,normal
+file,つづき,title@つづき%button;over,0,0,494,131,over
+file,つづき,title@つづき%button;normal,24,31,442,64,normal
+file,設定,title@設定%button;over,0,0,494,131,over
+file,設定,title@設定%button;normal,24,31,442,64,normal
+file,終了,title@終了%button;over,0,0,494,131,over
+file,終了,title@終了%button;normal,24,31,442,64,normal
+file,シーン,title@シーン%button;over,0,0,494,131,over
+file,シーン,title@シーン%button;normal,24,31,442,64,normal
+file,cg,title@cg%button;over,0,0,494,131,over
+file,cg,title@cg%button;normal,24,31,442,64,normal
+file,bgm,title@bgm%button;over,0,0,494,131,over
+file,bgm,title@bgm%button;normal,24,31,442,64,normal
+file,bgm2,title@bgm2%button;over,0,0,494,131,over
+file,bgm2,title@bgm2%button;normal,24,31,442,64,normal
+file,xanadu,title@xanadu%button;over,0,0,494,131,over
+file,xanadu,title@xanadu%button;normal,24,31,442,64,normal
+file,背景(デフォルト),title@背景(デフォルト)%base,0,0,1280,720,
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">title.func</span><span class="cb-meta">31 行 · 2144 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>func,xanadu,		recthit,false,	storage,title.ks, target,*xanadu,   halftone,true
+func,はじめ,		recthit,false,	storage,title.ks, target,*game
+func,つづき,		recthit,false,	storage,title.ks, target,*load
+func,設定,		recthit,false,	storage,title.ks, target,*option
+func,終了,		recthit,false,	exp,kag.close()
+#
+func,cg,		recthit,false,	storage,title.ks, target,*cgmode,	halftone,true
+func,シーン,		recthit,false,	storage,title.ks, target,*scenemode,	halftone,true
+func,bgm,		recthit,false,	storage,title.ks, target,*soundmode,	halftone,true
+func,bgm2,      recthit,false,  storage,title.ks, target,*soundmode2,   halftone,true
+# 通关可见
+eval,-cg,		exp,this.visible=(.sf.clear||.tf.allseen)
+eval,-シーン,		exp,this.visible=(.sf.clear||.tf.allseen)
+eval,-bgm,		exp,this.visible=(.sf.clear||.tf.allseen)
+eval,-bgm2,     exp,this.visible=(.sf.clear||.tf.allseen)
+eval,-xanadu,   exp,this.visible=(.sf.clear||.tf.allseen)
+
+
+#
+#func,bgm,
+#func,bgm2,
+#func,はじめ,
+#func,つづき,
+#func,設定,
+#func,終了,
+#func,終了,
+#func,cg,
+func,背景(デフォルト),
+#
+# 効果音設定
+eval,names,call,uiloadSysSE,title
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">xanadu_index.csv</span><span class="cb-meta">64 行 · 7310 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>type,slider,slider,194,212,28,441
+type,prev,button,181,157,53,47
+type,next,button,181,661,53,47
+type,index_back,button,0,658,151,55
+type,index_num,button,0,596,147,55
+type,index_en,button,0,553,147,55
+type,index_wa,button,0,510,147,55
+type,index_ra,button,0,467,147,55
+type,index_ya,button,0,424,147,55
+type,index_ma,button,0,381,147,55
+type,index_ha,button,0,338,148,55
+type,index_na,button,0,296,147,55
+type,index_ta,button,0,253,147,55
+type,index_sa,button,0,210,147,55
+type,index_ka,button,0,167,148,55
+type,index_a,button,0,124,147,55
+type,base,base,0,0,1280,720
+file,slider,xanadu_index@slider%slider;region,2,0,24,441,region
+file,slider,xanadu_index@slider%slider;over,0,216,28,29,over
+file,slider,xanadu_index@slider%slider;normal,0,216,28,29,normal
+file,prev,xanadu_index@prev%button;over,0,0,53,47,over
+file,prev,xanadu_index@prev%button;normal,3,3,47,41,normal
+file,next,xanadu_index@next%button;over,0,0,53,47,over
+file,next,xanadu_index@next%button;normal,3,3,47,41,normal
+file,index_back,xanadu_index@index__back%button;normal,0,0,151,55,normal
+file,index_back,xanadu_index@index__back%button;over,0,9,146,43,over
+file,index_num,xanadu_index@index__num%button;normal,0,0,127,55,normal
+file,index_num,xanadu_index@index__num%button;over,0,9,122,43,over
+file,index_num,xanadu_index@index__num%button;on,0,9,147,43,on
+file,index_en,xanadu_index@index__en%button;normal,0,0,127,55,normal
+file,index_en,xanadu_index@index__en%button;over,0,9,122,43,over
+file,index_en,xanadu_index@index__en%button;on,0,9,147,43,on
+file,index_wa,xanadu_index@index__wa%button;normal,0,0,127,55,normal
+file,index_wa,xanadu_index@index__wa%button;over,0,9,122,43,over
+file,index_wa,xanadu_index@index__wa%button;on,0,9,147,43,on
+file,index_ra,xanadu_index@index__ra%button;normal,0,0,127,55,normal
+file,index_ra,xanadu_index@index__ra%button;over,0,9,122,43,over
+file,index_ra,xanadu_index@index__ra%button;on,0,9,147,43,on
+file,index_ya,xanadu_index@index__ya%button;normal,0,0,127,55,normal
+file,index_ya,xanadu_index@index__ya%button;over,0,9,122,43,over
+file,index_ya,xanadu_index@index__ya%button;on,0,9,147,43,on
+file,index_ma,xanadu_index@index__ma%button;normal,0,0,127,55,normal
+file,index_ma,xanadu_index@index__ma%button;over,0,9,122,43,over
+file,index_ma,xanadu_index@index__ma%button;on,0,9,147,43,on
+file,index_ha,xanadu_index@index__ha%button;normal,0,0,127,55,normal
+file,index_ha,xanadu_index@index__ha%button;over,0,9,122,43,over
+file,index_ha,xanadu_index@index__ha%button;on,0,9,148,43,on
+file,index_na,xanadu_index@index__na%button;normal,0,0,127,55,normal
+file,index_na,xanadu_index@index__na%button;over,0,9,122,43,over
+file,index_na,xanadu_index@index__na%button;on,0,9,147,43,on
+file,index_ta,xanadu_index@index__ta%button;normal,0,0,127,55,normal
+file,index_ta,xanadu_index@index__ta%button;over,0,9,122,43,over
+file,index_ta,xanadu_index@index__ta%button;on,0,9,147,43,on
+file,index_sa,xanadu_index@index__sa%button;normal,0,0,127,55,normal
+file,index_sa,xanadu_index@index__sa%button;over,0,9,122,43,over
+file,index_sa,xanadu_index@index__sa%button;on,0,9,147,43,on
+file,index_ka,xanadu_index@index__ka%button;normal,0,0,127,55,normal
+file,index_ka,xanadu_index@index__ka%button;over,0,9,122,43,over
+file,index_ka,xanadu_index@index__ka%button;on,0,9,148,43,on
+file,index_a,xanadu_index@index__a%button;normal,0,0,127,55,normal
+file,index_a,xanadu_index@index__a%button;over,0,9,122,43,over
+file,index_a,xanadu_index@index__a%button;on,0,9,147,43,on
+file,base,xanadu_index@base%base;index;nosave,269,180,830,507,index,nosave
+file,base,xanadu_index@base%base,0,0,1280,720,
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">xanadu_index.func</span><span class="cb-meta">23 行 · 2948 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>#tpov,new,layer
+#func,new,	visible,false
+func,prev,	name,pageup,	exp,Current.cmd("scroll/up/L")
+func,slider,	vertical,true,	min,0,	max,0,	onchangefunc,EncyclopediaPage.scrollSliderL
+func,next,	name,pagedown,	exp,Current.cmd("scroll/dw/L")
+#
+rgrp,pages,index_a,index_ka,index_sa,index_ta,index_na,index_ha,index_ma,index_ya,index_ra,index_wa,index_en,index_num,
+func,index_a,	name,page0,	exp,Current.cmd("setPage/0"),	target,*page,	sename,page
+func,index_ka,	name,page1,	exp,Current.cmd("setPage/1"),	target,*page,	sename,page
+func,index_sa,	name,page2,	exp,Current.cmd("setPage/2"),	target,*page,	sename,page
+func,index_ta,	name,page3,	exp,Current.cmd("setPage/3"),	target,*page,	sename,page
+func,index_na,	name,page4,	exp,Current.cmd("setPage/4"),	target,*page,	sename,page
+func,index_ha,	name,page5,	exp,Current.cmd("setPage/5"),	target,*page,	sename,page
+func,index_ma,	name,page6,	exp,Current.cmd("setPage/6"),	target,*page,	sename,page
+func,index_ya,	name,page7,	exp,Current.cmd("setPage/7"),	target,*page,	sename,page
+func,index_ra,	name,page8,	exp,Current.cmd("setPage/8"),	target,*page,	sename,page
+func,index_wa,	name,page9,	exp,Current.cmd("setPage/9"),	target,*page,	sename,page
+func,index_en,	name,page10,	exp,Current.cmd("setPage/10"),	target,*page,	sename,page
+func,index_num,	name,page11,	exp,Current.cmd("setPage/11"),	target,*page,	sename,page
+func,index_back,	name,back,	target,*back
+func,base,
+#
+eval,names,call,uiloadSysSE,xanadu
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">xanadu_word.csv</span><span class="cb-meta">20 行 · 2072 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>type,index,button,794,624,148,37
+type,return,button,930,624,148,37
+type,knob,button,1043,163,28,393
+type,down,button,1030,564,53,47
+type,up,button,1030,108,53,47
+type,base,base,0,0,1280,720
+file,index,xanadu_word@index%button;over,0,0,148,37,over
+file,index,xanadu_word@index%button;normal,3,3,143,31,normal
+file,return,xanadu_word@return%button;over,0,0,148,37,over
+file,return,xanadu_word@return%button;normal,3,3,143,31,normal
+file,knob,xanadu_word@knob%button;region,2,0,24,393,region
+file,knob,xanadu_word@knob%button;over,0,192,28,29,over
+file,knob,xanadu_word@knob%button;normal,0,192,28,29,normal
+file,down,xanadu_word@down%button;over,0,0,53,47,over
+file,down,xanadu_word@down%button;normal,3,3,47,41,normal
+file,up,xanadu_word@up%button;over,0,0,53,47,over
+file,up,xanadu_word@up%button;normal,3,3,47,41,normal
+file,base,xanadu_word@base%base;caption;nosave,267,55,711,35,caption,nosave
+file,base,xanadu_word@base%base;view;nosave,291,105,740,507,view,nosave
+file,base,xanadu_word@base%base,0,0,1280,720,
+</code></pre>
+</details>
+<details class="code-box">
+<summary><span class="cb-name">xanadu_word.func</span><span class="cb-meta">9 行 · 734 B</span><span class="cb-open">展开</span></summary>
+<div class="cb-bar"><button type="button" class="cp" data-copy="code">复制完整源码</button></div>
+<pre class="cb-code"><code>tpov,knob,slider
+func,knob,	vertical,true,	min,0,	max,0,	name,slider_r,	onchangefunc,EncyclopediaPage.scrollSliderR
+func,up,	name,pageup_r,		exp,Current.cmd("scroll/up/R")
+func,down,	name,pagedown_r,	exp,Current.cmd("scroll/dw/R")
+func,index,	exp,Current.cmd("resetWord")
+func,return,	target,*back,	name,back
+func,base,
+#
+eval,names,call,uiloadSysSE,xanadu
+</code></pre>
+</details>
+<h3 class="ap-h3" id="index-rule">索引表 !xanadu.csv：只给规则，不给现成内容</h3>
+<p class="ap-p">索引表<b>没有</b>放在附录里。它的内容会随网页词条增减而变化，无论从旧补丁复制还是照抄某一时刻的快照，之后新增词条都会检索不到。请让 AI 按下面的规则，从当前网页词条动态生成：</p>
+<ul class="ap-rules">
+  <li>扫描 <code>html/entry1/*.html</code> 与 <code>html/entry2/*.html</code>，一个词条页一行，顺序与生成的 TXT 一致。</li>
+  <li>三列：<code>词条名 / 分类 / 对应 TXT 文件名</code>，分类取词条页 <code>&lt;span class="cat"&gt;</code>；每行都能对上一个真实存在的 TXT。</li>
+  <li>行数 = 本次生成的 TXT 数量，网页新增词条后行数随之增加，禁止写死行数或沿用旧索引。</li>
+  <li>前三列一律不要前导 Tab；否则引擎读到制表符，索引全空、右侧正文空白。</li>
+  <li>默认 UTF-16LE + BOM + CRLF；若走 KRZ 兜底则 GB2312；若走 SJIS 应急则 shift_jis 无 BOM，并与词条 TXT 保持一致，不能混用。</li>
+  <li>直接运行本页「HTML → TXT 转换」一节的脚本即可自动完成，它每次都重新扫描网页目录。</li>
+</ul>
+<p class="ap-p">下面是<b>格式示例</b>（词条名是占位的，不是实际内容）——前两行注释照抄，其后每个词条一行，三列用双引号包裹、逗号分隔：</p>
+<div class="ap-prompt">
+  <div class="bar"><b>!xanadu.csv 示例</b><span>UTF-16LE + BOM + CRLF</span><button type="button" class="cp" data-copy="prompt">复制示例</button></div>
+  <pre class="prompt"># 単語				読み(分類/ソート用)		解説,,
+#------------------------------------------------------------------------------------------------,,
+"词条名A","分","001_x_词条名A.txt"
+"词条名B","世","002_x_词条名B.txt"
+"词条名C","神","003_x_词条名C.txt"
+... 每个词条一行，行数 = 本次实际生成的 TXT 数</pre>
+</div>
+<div class="ap-note">第一行注释里的 <code>単語 / 読み(分類/ソート用) / 解説</code> 是表头说明，必须照抄；第二行是 96 个 <code>-</code> 加 <code>,,</code>。数据行三列依次是<b>词条名 / 分类 / TXT 文件名</b>，分类用一个字（如「分」「世」「神」），TXT 文件名与步骤 2 实际生成的逐个对应。这是格式样例，实际行数由当前词条数决定，不要照抄这几行占位内容。</div>
+<p class="ap-note"><b>参考资料：</b><a href="https://skillhub.cn/skills/user_6820dc43/kirikiri-skill" target="_blank" rel="noopener">kirikiri skill（SkillHub）</a>。本页的补丁机制依据其中的 <code>references/kag3doc/Distribute.md</code> 与 <code>references/game_code/system/Initialize.tjs.md</code> 整理：patch 包按数字顺序连续搜索、编号大者优先、包内平铺。</p>
+<footer class="ap-foot">
+  <div><b>生成时间：</b>2026-12-18 23:22:35　<b>网页词条：</b>192 条（entry1 + entry2）　<b>提示词版本：</b>v1.5</div>
+  <div><b>最近更新：</b>新增独立「版本与目录判定」章节与只读环境探测/回报模板；补齐原正版根目录白名单、KR2/KRZ exe 文件说明检测；新增 KRZ 兜底编码（文本 UTF-8，CSV/func GB2312）；补充更新/回滚、封包自检、HTML→TXT 边界、编码速查与排错定位。</div>
+  <div>如果页面内容和你的预览不一致，按 <b>Ctrl+F5</b> 强制刷新；本页由 <code>_gen/build_ai_prompt_page.py</code> 生成。</div>
+</footer>
+
+</main>
+<script src="assets/chrome.js" defer></script>
+<script>
+(function(){
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('button.cp');
+    if(!b) return;
+    var box = b.closest('.ap-prompt') || b.closest('.code-box');
+    var src = b.getAttribute('data-copy') === 'code'
+      ? box.querySelector('.cb-code') : box.querySelector('.prompt');
+    if(!src) return;
+    var text = src.textContent;
+    var done = function(){ var o=b.textContent; b.textContent='已复制'; b.classList.add('done');
+      setTimeout(function(){b.textContent=o;b.classList.remove('done');},1800); };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, function(){ fallback(text,done); });
+    } else fallback(text,done);
+  });
+  function fallback(text, done){
+    var t=document.createElement('textarea'); t.value=text;
+    t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t);
+    t.select(); try{document.execCommand('copy');done();}catch(e){} document.body.removeChild(t);
+  }
+})();
+</script>
+</body>
+</html>
