@@ -403,13 +403,13 @@ CSV 里 file, 行的第 3 列是图片资源名，引擎会找同名 .png。缺�
    - 保持目录结构：勾选
    - 加密方式：没有加密
 4. 产物命名为 patch2.xp3（若已占用则顺延 patch3.xp3、patch4.xp3……，编号连续不跳号；若确认已有 patch2.xp3 是旧词典补丁，先备份，推荐保留旧包顺延 patch3，或备份后覆盖同名；未知补丁一律顺延），放到游戏根目录，和官方 patch.xp3 同一层。
-5. 打包后自检：用 GARBro 重新打开生成的 patchN.xp3，确认能列出全部文件、文件数与 patchN 文件夹一致、包内没有子文件夹、没有 0 字节文件；若启动失败，把游戏报错 / error.log 截图发给 AI。
+5. 打包后自检：用 GARBro 重新打开生成的 patchN.xp3，确认能列出全部文件、文件数与 patchN 文件夹一致、包内没有子文件夹、没有 0 字节文件；若启动失败，把 savedata/krkr.console.log 与报错截图发给 AI。
 注意：补丁文件夹本身不要打进包里，包内文件必须平铺在根目录。
 ────────────────────────────
 
 【步骤 6：验收】
 启动游戏，确认：标题菜单出现「用语词典」入口；点进去能看到十二个分类页签；任取三条词条能点开并读到正文；注音正常显示而非整段消失；中文不是豆腐块；界面图片全部加载，原版按钮美术没有被占位图盖掉；长词条/歌词页能正常换行与滚动。按当前环境（原正版 7 按钮 / 汉化版 9 按钮 / KRZ / 只有 xp3 默认回退）至少验证用户实际环境。
-任何一项失败：先看游戏报错 / error.log 并保留截图，再查补丁编号是否跳号、编码是否匹配（KRZ 兜底为文本 UTF-8、CSV/func GB2312）、CSV 前导 Tab、缺图与不存在的跳转。不要反复重打包覆盖原文件；回滚时删除或移走新 patchN.xp3，保持编号连续。
+任何一项失败：先看 savedata/krkr.console.log 并保留报错截图，再查补丁编号是否跳号、编码是否匹配（KRZ 兜底为文本 UTF-8、CSV/func GB2312）、CSV 前导 Tab、缺图与不存在的跳转。不要反复重打包覆盖原文件；回滚时删除或移走新 patchN.xp3，保持编号连续。
 
 【Kirikiri 补丁机制（为什么必须从 2 开始）】
 引擎启动时会按 patch.xp3、patch2.xp3、patch3.xp3、patch4.xp3…… 的数字顺序从小到大搜索，数字越大的补丁包里同名文件优先级越高。
@@ -628,12 +628,12 @@ HTML 实体要还原成实际字符；&lt;br&gt; 按段内换行处理；链接/
    - 保持目录结构：勾选
    - 加密方式：没有加密
 4. 产物命名为对应编号的 xp3（原游戏已有 patch.xp3，所以从 patch2.xp3 开始；新文件夹编号 = 现有最大编号 + 1，中间不得跳号，否则引擎会在断点处停止搜索、后续补丁全部不生效；若确认已有 patch2.xp3 是旧词典补丁，先备份，推荐保留旧包顺延 patch3，或备份后覆盖同名；未知补丁一律顺延），放到游戏根目录，和官方 patch.xp3 同一层。
-5. 打包后自检：用 GARBro 重新打开生成的 patchN.xp3，确认能列出全部文件、文件数与 patchN 文件夹一致、包内没有子文件夹、没有 0 字节文件；若启动失败，把游戏报错 / error.log 截图发给 AI。
+5. 打包后自检：用 GARBro 重新打开生成的 patchN.xp3，确认能列出全部文件、文件数与 patchN 文件夹一致、包内没有子文件夹、没有 0 字节文件；若启动失败，把 savedata/krkr.console.log 与报错截图发给 AI。
 注意：文件夹本身不要打进包里，包内文件必须平铺在根目录。
 ────────────────────────────
 
 【验收】
-标题菜单出现词典入口；十二个分类页签齐全；抽查三条词条正文可读；注音正常；中文非豆腐块；长词条/歌词页能正常换行与滚动；所有 UI 图片正常加载、原版按钮美术未被占位图覆盖；原 data/ 与所有原 patchN/ 的内容与操作前逐字节一致（确认只在副本上改过）。启动失败时先看游戏报错 / error.log 并保留截图；任何失败先查补丁编号、编码（默认 FF FE；KRZ 兜底文本 UTF-8、CSV/func GB2312）、CSV 前导 Tab、缺图与不存在的跳转，不要反复重打包覆盖原文件。
+标题菜单出现词典入口；十二个分类页签齐全；抽查三条词条正文可读；注音正常；中文非豆腐块；长词条/歌词页能正常换行与滚动；所有 UI 图片正常加载、原版按钮美术未被占位图覆盖；原 data/ 与所有原 patchN/ 的内容与操作前逐字节一致（确认只在副本上改过）。启动失败时先看 savedata/krkr.console.log 并保留截图；任何失败先查补丁编号、编码（默认 FF FE；KRZ 兜底文本 UTF-8、CSV/func GB2312）、CSV 前导 Tab、缺图与不存在的跳转，不要反复重打包覆盖原文件。
 
 【最终回复必须包含：封包交由用户本人手动操作】
 完成文件准备与校验后，最终对话框里不要写成「我已封包」「已生成 xp3」。必须明确告诉用户：「封包需要你本人手动操作；我无法精确打开并点击 GARBro。」然后把上面「封包」一节中分隔线内的整段（含官方下载链接和全部操作步骤）原样复制到最终回复里，让用户照着做。</pre>
@@ -1712,6 +1712,7 @@ GARBro 官方下载：<a href="https://github.com/morkt/GARbro/releases/latest" 
 </ul>
 
 <h2 class="ap-h2" id="pitfall">常见坑与排查</h2>
+<div class="ap-alert"><b>报错先看日志：</b>游戏运行报错时会在游戏目录的 <code>savedata/krkr.console.log</code> 生成日志文件（<code>savedata/</code> 是明文文件夹，可能原本不存在，运行或报错后才出现，属于正常现象）。排查时优先把这个日志文件或其中最后的报错段发给 AI，并保留窗口报错截图；不要只描述“打不开”。</div>
 <table class="ap-table">
   <tr><th>现象</th><th>最可能原因</th></tr>
   <tr><td>补丁完全没生效</td><td>编号跳号（缺 patch2 直接放 patch3）；或补丁放进子目录而非游戏根目录</td></tr>
@@ -1725,12 +1726,12 @@ GARBro 官方下载：<a href="https://github.com/morkt/GARbro/releases/latest" 
   <tr><td>图片丢失</td><td>PNG 被转码或放进了子目录；PNG 必须原样复制并平铺</td></tr>
   <tr><td>词典界面打不开，提示找不到画像 / 图层加载失败</td><td>某个 <code>file,</code> 行的图片资源名没有对应 PNG；按「UI 图片」一节补占位图，且不要给原版按钮生成占位图</td></tr>
   <tr><td>原版按钮变成灰色占位图</td><td>给原版按钮生成了同名占位 PNG，被高编号补丁优先读到；删掉这些占位图，只保留词典专用资源</td></tr>
-  <tr><td>启动黑屏 / 闪退</td><td>补丁编号跳号、包内带子文件夹、编码与引擎不匹配；先看游戏目录的 <code>error.log</code> / 窗口报错并截图，确认原 <code>patch.xp3</code>、<code>data.xp3</code> 未被改动</td></tr>
+  <tr><td>启动黑屏 / 闪退</td><td>补丁编号跳号、包内带子文件夹、编码与引擎不匹配；先看 <code>savedata/krkr.console.log</code> 与窗口报错并截图，确认原 <code>patch.xp3</code>、<code>data.xp3</code> 未被改动</td></tr>
   <tr><td>点「用语词典」立刻报错</td><td><code>title.ks</code> / <code>custom.ks</code> / <code>title.func</code> 里照抄了用户目录不存在的跳转（soundmode2 / bgm2 等），或缺 PNG；删掉不存在目标并按规则补图</td></tr>
   <tr><td>标题菜单错位 / 按钮重叠 / 掉出画面</td><td>照抄了补丁版 9 按钮坐标；按原版 7 按钮或汉化版 9 按钮基线只增量追加 xanadu，并检查 y+95 不超过 720</td></tr>
   <tr><td>KRZ 下正文或界面乱码</td><td>没有走 KRZ 兜底编码：文本 / TJS / KS / TXT 应为 UTF-8，CSV 与 func 应为 GB2312；不要混入 UTF-16LE / SJIS</td></tr>
 </table>
-<div class="ap-alert"><b>排查顺序：</b>先确认补丁编号连续且放在游戏根目录 → 再看游戏报错 / <code>error.log</code> 和截图 → 检查编码、CSV 前导 Tab、缺图 → 检查是否引用了不存在的场景/文件 → 最后才检查网页转换内容。不要一上来反复重打包或覆盖原始文件。</div>
+<div class="ap-alert"><b>排查顺序：</b>先确认补丁编号连续且放在游戏根目录 → 再看 <code>savedata/krkr.console.log</code> 和报错截图 → 检查编码、CSV 前导 Tab、缺图 → 检查是否引用了不存在的场景/文件 → 最后才检查网页转换内容。不要一上来反复重打包或覆盖原始文件。</div>
 
 <h2 class="ap-h2" id="verify">验收清单</h2>
 <ul class="ap-check">
@@ -1745,7 +1746,7 @@ GARBro 官方下载：<a href="https://github.com/morkt/GARbro/releases/latest" 
   <li>包内搜索不到 <code>soundmode2</code> / <code>bgm2</code> 等不属于本词典的跳转</li>
   <li>补丁命名从 <code>patch2.xp3</code> 开始且连续不跳号；未知旧补丁未被覆盖</li>
   <li>原 <code>patch.xp3</code>、<code>data.xp3</code> 与官方 <code>*.xp3.sig</code> 未被修改（对比大小/修改时间或哈希）</li>
-  <li>启动游戏后标题菜单出现「用语词典」入口；无黑屏/闪退；有问题时已查看 <code>error.log</code> / 报错截图</li>
+  <li>启动游戏后标题菜单出现「用语词典」入口；无黑屏/闪退；有问题时已查看 <code>savedata/krkr.console.log</code> / 报错截图</li>
   <li>十二个分类页签齐全，任取三条词条正文可读</li>
   <li>注音正常显示，中文不是豆腐块；长词条/歌词页能正常换行与滚动</li>
   <li>按当前环境验证：原正版 7 按钮 / 汉化版 9 按钮 / KRZ / 只有 xp3 默认回退（至少覆盖用户实际环境）</li>
@@ -4865,8 +4866,8 @@ eval,names,call,uiloadSysSE,xanadu
 <div class="ap-note">第一行注释里的 <code>単語 / 読み(分類/ソート用) / 解説</code> 是表头说明，必须照抄；第二行是 96 个 <code>-</code> 加 <code>,,</code>。数据行三列依次是<b>词条名 / 分类 / TXT 文件名</b>，分类用一个字（如「分」「世」「神」），TXT 文件名与步骤 2 实际生成的逐个对应。这是格式样例，实际行数由当前词条数决定，不要照抄这几行占位内容。</div>
 <p class="ap-note"><b>参考资料：</b><a href="https://skillhub.cn/skills/user_6820dc43/kirikiri-skill" target="_blank" rel="noopener">kirikiri skill（SkillHub）</a>。本页的补丁机制依据其中的 <code>references/kag3doc/Distribute.md</code> 与 <code>references/game_code/system/Initialize.tjs.md</code> 整理：patch 包按数字顺序连续搜索、编号大者优先、包内平铺。</p>
 <footer class="ap-foot">
-  <div><b>生成时间：</b>2026-12-18 23:22:35　<b>网页词条：</b>192 条（entry1 + entry2）　<b>提示词版本：</b>v1.5</div>
-  <div><b>最近更新：</b>新增独立「版本与目录判定」章节与只读环境探测/回报模板；补齐原正版根目录白名单、KR2/KRZ exe 文件说明检测；新增 KRZ 兜底编码（文本 UTF-8，CSV/func GB2312）；补充更新/回滚、封包自检、HTML→TXT 边界、编码速查与排错定位。</div>
+  <div><b>生成时间：</b>2026-12-18 23:45:50　<b>网页词条：</b>192 条（entry1 + entry2）　<b>提示词版本：</b>v1.5</div>
+  <div><b>最近更新：</b>新增独立「版本与目录判定」章节与只读环境探测/回报模板；补齐原正版根目录白名单、KR2/KRZ exe 文件说明检测；新增 KRZ 兜底编码（文本 UTF-8，CSV/func GB2312）；补充更新/回滚、封包自检、HTML→TXT 边界、编码速查与排错定位；补充报错日志位置 <code>savedata/krkr.console.log</code>。</div>
   <div>如果页面内容和你的预览不一致，按 <b>Ctrl+F5</b> 强制刷新；本页由 <code>_gen/build_ai_prompt_page.py</code> 生成。</div>
 </footer>
 
