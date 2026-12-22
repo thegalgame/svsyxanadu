@@ -9,26 +9,25 @@
 <link rel="stylesheet" href="assets/ai_prompt.css">
 </head>
 <body>
-
 <main class="main">
 <section class="ap-hero">
   <h1>游戏内词典补丁<span>AI 协作提示词</span></h1>
   <p class="lead">把网页词条同步进游戏，从 HTML 到 patch2.xp3 的完整接力说明</p>
   <div class="ap-alert">
-    <b>先选编码：</b>请优先生成 <b>UTF-16LE（默认汉化版）</b>，文件头必须是 <code>FF FE</code>。
+    <b>先选编码：</b>请优先生成 <b>UTF-16LE（默示汉化版）</b>，文件头必须是 <code>FF FE</code>。
     如果生成 SJIS / cp932 的「正版包」，原版引擎缺少中文字形，补丁里的中文会显示成豆腐块或乱码。
     因此本页两套提示词、全部脚本与源码，默认口径都是 UTF-16LE。
     <br><b>KRZ 兜底：</b>若 exe 文件说明是 <code>TVP(KIRIKIRI) Z core…</code>，需要兜底编码时改用 <b>UTF-8</b>，其中 <code>*.csv</code> 与 <code>*.func</code> 用 <b>GB2312</b>；详见 <a href="#krz-enc">KRZ 兜底编码</a>。
   </div>
 </section>
 
-
 <section class="ap-hero">
 <div class="ap-alert">
 <p class="lead">下载完整仓库源码请<a href="https://github.com/thegalgame/svsyxanadu/archive/refs/heads/main.zip" target="_blank">点击这里</a><br>
-GitHub仓库链接：<a href="https://github.com/thegalgame/svsyxandu" target="_blank">https://github.com/thegalgame/svsyxandu</a></p>
+GitHub仓库链接：<a href="https://github.com/thegalgame/svsyxanadu" target="_blank">https://github.com/thegalgame/svsyxanadu</a></p>
 </div>
 </section>
+
 <nav class="ap-jump" aria-label="页面内快捷跳转">
   <a href="#quick">一页速览</a>
   <a href="#safety">安全策略</a>
@@ -87,7 +86,7 @@ GitHub仓库链接：<a href="https://github.com/thegalgame/svsyxandu" target="_
 </table>
 <div class="ap-note"><b>编码选择速查（默认 / SJIS 应急 / KRZ 兜底）：</b>
 <ul class="ap-list">
-  <li><b>默认：</b>UTF-16LE + BOM（<code>FF FE</code>），用于默认汉化版与一般补丁。</li>
+  <li><b>默认：</b>UTF-16LE + BOM（<code>FF FE</code>），用于默示汉化版与一般补丁。</li>
   <li><b>SJIS 应急：</b>只有用户明确坚持在 DMM DL 原正版上出 SJIS 包时才用，严格 <code>shift_jis</code>；只及字形，不保证语义完全相当。</li>
   <li><b>KRZ 兜底：</b>exe 为 <code>TVP(KIRIKIRI) Z core…</code> 且需要兜底时：文本 / TJS / KS / TXT 用 <b>UTF-8</b>，CSV 与 <code>.func</code> 用 <b>GB2312</b>，见 <a href="#krz-enc">KRZ 兜底编码</a>。</li>
 </ul>
@@ -98,7 +97,7 @@ GitHub仓库链接：<a href="https://github.com/thegalgame/svsyxandu" target="_
 <ul class="ap-list">
   <li><b>目录：</b><code>plugin/</code>、<code>savedata/</code>（可缺）</li>
   <li><b>XP3：</b><code>bgm.xp3</code>、<code>data.xp3</code>、<code>patch.xp3</code>（可选，V1.01 补丁）、<code>evimage.xp3</code>、<code>fgimage.xp3</code>、<code>voice.xp3</code>，以及对应的 <code>*.xp3.sig</code></li>
-  <li><b>其他必要文件：</b><code>readme.txt</code>、<code>SupportTools.exe</code>、<code>Uninstall.exe</code>、<code>ファイル破損チェックツール.exe</code>、<code>ファイル破損チェックツール.ini</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf</code>、<code>少女神域∽少女天獄 -the garden of fifth zoa-.cfu</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe</code></li>
+  <li><b>其他必要文件：</b><code>readme.txt</code>、<code>SupportTools.exe</code>、<code>Uninstall.exe</code>、<code>ファイル破損チェックツール.exe</code>、<code>ファイル破損チェックツール.ini</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf</code>、<code>少女神域∽少女天獄 -the garden of fifth zoa-.cfu</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.emb</code></li>
   <li><b>可能存在的官方内容：</b><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-_patch_v1_01.exe</code>、<code>patch.txt</code></li>
   <li><b>LEGUI 文件（存在完全正常）：</b><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.le.config</code></li>
   <li><b>兼容 kirikiri old 2（存在也算正常）：</b><code>patch.tjs</code></li>
@@ -175,7 +174,7 @@ Get-ChildItem -LiteralPath $root -Filter 'patch*.xp3' -File | Sort-Object Name |
 把词典网页里 html/entry1/ 与 html/entry2/ 下的全部词条页，转成游戏内可读取的词典数据；让游戏标题菜单出现「用语词典」入口，并能在游戏内按分类/五十音检索、点开阅读。
 
 【强制约定 —— 违反任意一条都会导致补丁失效】
-1. 编码优先 UTF-16LE + BOM（文件头 FF FE）。这是默认汉化版。
+1. 编码优先 UTF-16LE + BOM（文件头 FF FE）。这是默示汉化版。
    不要主动生成 SJIS / cp932 正版包：原版 SJIS 引擎缺少中文字形，补丁里的中文会显示成豆腐块或乱码。
    只有用户明确说自己只有 DMM DL 正版、且坚持要 SJIS 包时，才按本页「SJIS 正版应急」一节处理：用严格 shift_jis
    判定，把非 SJIS 的字换成 SJIS 词典里已有的字，并参考「正版词条翻译说明」词条与收起的转换报告。
@@ -286,7 +285,7 @@ xanadu_word@up%button;over.png                          53 x 47
 【无源码且只有 xp3：读不到内部内容时的强制回退】
 无源码用户通常只有 data.xp3、patch.xp3，AI 一般只能看到文件名，无法直接读取或确认 xp3 里的 title.csv / title.func / soundmode2.ks。禁止假装已经解开或探测过 xp3 内容，也不要把 xp3 当文件夹扫描；不要因为读不到 xp3 就擅自停下整套流程。
 不要先问用户版本；先列出游戏根目录第一层的文件/文件夹名（只看名字，不读内容；plugin/、savedata/ 两个明文文件夹不用看内部，有就行，savedata 没有也正常）。能执行命令时可用页面「只读环境探测」命令一次输出根目录、exe 文件说明与 patch*.xp3；不能执行时按页面「统一回报模板」问用户，不要假装读取。按下面白名单做大小写严格一致的判断：
-- 必要/正常目录与文件：plugin/、savedata/（可缺）、bgm.xp3、data.xp3、patch.xp3（可选，V1.01 补丁）、evimage.xp3、fgimage.xp3、voice.xp3；每个 xp3 对应的 *.xp3.sig 签名文件一律算正常；readme.txt、SupportTools.exe、Uninstall.exe、ファイル破損チェックツール.exe、ファイル破損チェックツール.ini、少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf、少女神域∽少女天獄 -the garden of fifth zoa-.cfu、少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe
+- 必要/正常目录与文件：plugin/、savedata/（可缺）、bgm.xp3、data.xp3、patch.xp3（可选，V1.01 补丁）、evimage.xp3、fgimage.xp3、voice.xp3；每个 xp3 对应的 *.xp3.sig 签名文件一律算正常；readme.txt、SupportTools.exe、Uninstall.exe、ファイル破損チェックツール.exe、ファイル破損チェックツール.ini、少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf、少女神域∽少女天獄 -the garden of fifth zoa-.cfu、少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe、少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.emb
 - 可能存在的官方内容：少女神域∽少女天獄 -The Garden of Fifth Zoa-_patch_v1_01.exe、patch.txt
 - LEGUI 文件（正常）：少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.le.config
 - 兼容 kirikiri old 2 的文件（正常）：patch.tjs
@@ -450,7 +449,7 @@ CSV 里 file, 行的第 3 列是图片资源名，引擎会找同名 .png。缺�
 把现有词典网页的更新同步进游戏内词典，产出 patch2.xp3（若已存在且不是旧词典补丁则顺延 patch3.xp3，禁止跳号；若确认是旧词典补丁，先备份，再覆盖同名或顺延 patch3，推荐顺延）。
 
 【强制约定】
-1. 编码 UTF-16LE + BOM（FF FE）。这是默认汉化版；SJIS / cp932 正版包会因缺中文字形而显示豆腐块，不要主动生成。
+1. 编码 UTF-16LE + BOM（FF FE）。这是默示汉化版；SJIS / cp932 正版包会因缺中文字形而显示豆腐块，不要主动生成。
    只有用户明确说自己只有 DMM DL 正版、且坚持要 SJIS 包时，才按本页「SJIS 正版应急」一节处理：用严格 shift_jis
    判定，把非 SJIS 的字换成 SJIS 词典里已有的字，并参考「正版词条翻译说明」词条与收起的转换报告。
    KRZ 兜底：若 exe 文件说明为 TVP(KIRIKIRI) Z core / Scripting Platform for Win32（KRZ）且需要兜底编码，文本 / TJS / KS / TXT 用 UTF-8，*.csv 与 *.func 用 GB2312；不要与 UTF-16LE / SJIS 混用，详见下面「KRZ 兜底编码分支」。
@@ -990,7 +989,7 @@ print("完成：词典专用占位图已补齐，共 %d 张" % (len(sizes) + len
 <div class="ap-note">若使用 krz 移植版并改了按钮键名，<code>file,</code> 行的资源名也要跟着改；改过的名字原版游戏里同样不存在，必须一并生成占位图（尺寸沿用改名前那张）。</div>
 
 <h2 class="ap-h2" id="sjis">SJIS 正版应急：确实只有正版且必须出 SJIS 时</h2>
-<p class="ap-p">默认口径始终是 <b>UTF-16LE + BOM + CRLF</b>（默认汉化版）。只有当用户在 DMM DL 正版（kirikiri2）上跑、且明确要求 SJIS 包时，才走这一节：把非 SJIS 的字尽量换成 SJIS 词典里已有的字，而不是让中文变成「？」。</p>
+<p class="ap-p">默认口径始终是 <b>UTF-16LE + BOM + CRLF</b>（默示汉化版）。只有当用户在 DMM DL 正版（kirikiri2）上跑、且明确要求 SJIS 包时，才走这一节：把非 SJIS 的字尽量换成 SJIS 词典里已有的字，而不是让中文变成「？」。</p>
 <div class="ap-alert"><b>严格判定用 shift_jis，不用 cp932：</b>cp932 是 Shift-JIS 加 NEC/IBM 扩展，能编出字节却不是标准 JIS X 0208，正版引擎会取到别的字或显示成「？」。必须用 Python 的 <code>shift_jis</code> 编解码器逐字严格判定。</div>
 <ul class="ap-list">
   <li><b>替换优先级：</b>人工词表 → 简体专用字的日文写法 → 繁简转换（繁体字形在 Shift-JIS 内就保留繁体，不在则退回日文新字体）→ <b>日文原文一字不动</b>。</li>
@@ -4874,7 +4873,7 @@ eval,names,call,uiloadSysSE,xanadu
 <div class="ap-note">第一行注释里的 <code>単語 / 読み(分類/ソート用) / 解説</code> 是表头说明，必须照抄；第二行是 96 个 <code>-</code> 加 <code>,,</code>。数据行三列依次是<b>词条名 / 分类 / TXT 文件名</b>，分类用一个字（如「分」「世」「神」），TXT 文件名与步骤 2 实际生成的逐个对应。这是格式样例，实际行数由当前词条数决定，不要照抄这几行占位内容。</div>
 <p class="ap-note"><b>参考资料：</b><a href="https://skillhub.cn/skills/user_6820dc43/kirikiri-skill" target="_blank" rel="noopener">kirikiri skill（SkillHub）</a>。本页的补丁机制依据其中的 <code>references/kag3doc/Distribute.md</code> 与 <code>references/game_code/system/Initialize.tjs.md</code> 整理：patch 包按数字顺序连续搜索、编号大者优先、包内平铺。</p>
 <footer class="ap-foot">
-  <div><b>生成时间：</b>2026-12-18 23:45:50　<b>网页词条：</b>192 条（entry1 + entry2）　<b>提示词版本：</b>v1.5</div>
+  <div><b>生成时间：</b>2026-12-22 21:18:10　<b>网页词条：</b>192 条（entry1 + entry2）　<b>提示词版本：</b>v1.5</div>
   <div><b>最近更新：</b>新增独立「版本与目录判定」章节与只读环境探测/回报模板；补齐原正版根目录白名单、KR2/KRZ exe 文件说明检测；新增 KRZ 兜底编码（文本 UTF-8，CSV/func GB2312）；补充更新/回滚、封包自检、HTML→TXT 边界、编码速查与排错定位；补充报错日志位置 <code>savedata/krkr.console.log</code>。</div>
   <div>如果页面内容和你的预览不一致，按 <b>Ctrl+F5</b> 强制刷新；本页由 <code>_gen/build_ai_prompt_page.py</code> 生成。</div>
 </footer>
