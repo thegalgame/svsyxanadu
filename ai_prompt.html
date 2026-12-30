@@ -68,20 +68,20 @@ GitHub仓库链接：<a href="https://github.com/thegalgame/svsyxanadu" target="
   <tr><th>步骤</th><th>① 无源码用户</th><th>② 有源码用户</th></tr>
   <tr><td>目标目录预检</td><td>检测 game 根目录是否已有 patch2.xp3 等非官方补丁，有则先提示用户确认是否继续</td><td>不做此提示（因为基线本就从已有补丁里取）</td></tr>
   <tr><td>新文件夹内容来源</td><td>直接把本页附录的 15 个完整源码复制进去；索引表 !xanadu.csv 按当前词条生成，不复制现存版本</td><td>先检测明文 patch2 / patch3 / patch4… 文件夹里的同名文件，取编号最大的那份；没有则从 data 取。索引表同样按当前词条重新生成</td></tr>
-  <tr><td>基线意义</td><td>附录即完整源码；只有 xp3 时 AI 读不到内部，先按根目录白名单自动判定原版，只有非白名单文件才询问，不能假装探测</td><td>编号大的补丁优先级高，取最大那份等于拿到「当前实际生效的版本」，避免旧文件回退</td></tr>
+  <tr><td>基线意义</td><td>附录即完整源码；只有 xp3 时 AI 读不到内部，先按根目录白名单（文件名与字节数）自动判定原版，只有非白名单文件或字节数不符才询问，不能假装探测</td><td>编号大的补丁优先级高，取最大那份等于拿到「当前实际生效的版本」，避免旧文件回退</td></tr>
   <tr><td>改动落点</td><td>只在新文件夹内</td><td>只在新文件夹内</td></tr>
   <tr><td>原文件保护</td><td>不碰 patch.xp3 / data.xp3</td><td>原 patchN/ 与 data/ 逐字节不动，改错删掉新文件夹即可重来</td></tr>
 </table>
 <div class="ap-alert"><b>为什么要「先复制再改」：</b>Kirikiri 按编号从小到大搜索补丁，编号越大同名文件越优先。有源码时若不取最大补丁的同名文件，很可能在新的高编号补丁里放回一个旧版本，把之前修好的内容覆盖掉。先在副本上改，原游戏和原补丁始终完好，出了问题只需删掉新文件夹重来。</div>
 
 <h2 class="ap-h2" id="version">版本与目录判定（先判定环境，再动手）</h2>
-<p class="ap-p">在生成任何补丁前，先做只读判定：① 读取游戏 exe 的版本信息区分 KR2 / KRZ；② 列出根目录第一层名字，对照白名单判断是否原正版；③ 根据结果决定 UI 基线与是否询问用户。只看文件名和版本信息，不运行游戏、不修改文件、不假装读取 xp3 内部。</p>
+<p class="ap-p">在生成任何补丁前，先做只读判定：① 读取游戏 exe 的版本信息区分 KR2 / KRZ；② 列出根目录第一层名字与字节数，对照白名单判断是否原正版；③ 根据结果决定 UI 基线与是否询问用户。只看文件名和版本信息，不运行游戏、不修改文件、不假装读取 xp3 内部。</p>
 <table class="ap-table">
   <tr><th>检查结果</th><th>含义</th><th>后续处理</th></tr>
   <tr><td>exe 文件说明含 <code>TVP(KIRIKIRI) 2 core</code></td><td>KR2（原版 / 汉化版都基于它）</td><td>继续看根目录白名单；默认编码仍 UTF-16LE，只有用户明确坚持 SJIS 才走应急</td></tr>
   <tr><td>exe 文件说明含 <code>TVP(KIRIKIRI) Z core</code></td><td>KRZ（Kirikiri Z）</td><td>通常已有完整移植补丁包；按实际明文/补丁基线处理；需要兜底时文本 UTF-8、CSV 与 <code>.func</code> 用 GB2312，见 <a href="#krz-enc">KRZ 兜底编码</a></td></tr>
-  <tr><td>根目录全部命中白名单</td><td>原正版目录</td><td>不再问版本；UI 按原版 7 按钮、间距 80、最大 y=534、无 bgm2/xanadu</td></tr>
-  <tr><td>出现非白名单文件名</td><td>汉化版 / 已装补丁 / 其它版本</td><td>只问一次「是否为 DMM DL 正版（大小写严格一致）」；答否再问标题菜单有无词典入口或按钮数 7/9</td></tr>
+  <tr><td>根目录全部命中白名单（文件名与字节数均一致）</td><td>原正版目录</td><td>不再问版本；UI 按原版 7 按钮、间距 80、最大 y=534、无 bgm2/xanadu</td></tr>
+  <tr><td>出现非白名单文件名或字节数不符</td><td>汉化版 / 已装补丁 / 其它版本</td><td>只问一次「是否为 DMM DL 正版（大小写严格一致）」；答否再问标题菜单有无词典入口或按钮数 7/9</td></tr>
   <tr><td>AI 读不到 xp3 内部</td><td>只能看到文件名</td><td>禁止假装探测；可请用户按 <a href="#unpack">GARBro 解包</a>到临时目录；否则按判定后的基线生成并说明假设</td></tr>
 </table>
 <div class="ap-note"><b>编码选择速查（默认 / SJIS 应急 / KRZ 兜底）：</b>
@@ -91,18 +91,18 @@ GitHub仓库链接：<a href="https://github.com/thegalgame/svsyxanadu" target="
   <li><b>KRZ 兜底：</b>exe 为 <code>TVP(KIRIKIRI) Z core…</code> 且需要兜底时：文本 / TJS / KS / TXT 用 <b>UTF-8</b>，CSV 与 <code>.func</code> 用 <b>GB2312</b>，见 <a href="#krz-enc">KRZ 兜底编码</a>。</li>
 </ul>
 自动判定为原正版只影响 UI 基线与读取口径，不会自动切到 SJIS；若在用户环境实测出现豆腐块/乱码，立即停手向用户确认编码，不要把几套编码混用。</div>
-<div class="ap-alert"><b>无源码且只有 xp3：AI 很可能读不到内部内容，禁止假装探测。</b>普通用户手上通常只有 <code>data.xp3</code> / <code>patch.xp3</code>，AI 往往只能看到文件名，无法确认 xp3 里的 <code>title.csv</code> / <code>title.func</code> / <code>soundmode2.ks</code>。提示词 A 已改为<b>不先问版本，先看根目录第一层文件名</b>（不读 <code>plugin/</code>、<code>savedata/</code> 内部，<code>savedata/</code> 可缺；每个 xp3 的 <code>*.xp3.sig</code> 属正常），按下面白名单做<b>大小写严格一致</b>的判定：全部命中就直接判定为原正版（7 按钮、间距 80、最大 y=534、无 bgm2/xanadu），不再询问；只有出现非白名单文件名时，才问「这是否为 DMM DL 正版？」。若答否，再问标题菜单是否已有「用语词典」入口（或按钮数 7/9）；已有入口只更新词条数据与词典脚本，不再追加 xanadu 按钮；没有入口再按判定基线追加。仍无法判定时，默认按汉化版基线（UTF-16LE、9 按钮、间距 70）生成并说明是假设；菜单错位或乱码就停手，让用户提供标题菜单截图或只导出 <code>title.csv</code>。愿意自己解包则按下方 <a href="#unpack">GARBro 解包 xp3</a> 操作，解包后 AI 读真实文件、不再用默认假设。xp3 里 soundmode2/bgm2 看不到就不写相关跳转。</div>
-<div class="ap-note"><b>原正版根目录白名单（自动判定用，大小写必须严格一致）：</b>
-只看游戏根目录第一层名字；<code>plugin/</code>、<code>savedata/</code> 两个明文文件夹不用看内部，有就行，<code>savedata/</code> 没有也正常（没运行过游戏）。每个 xp3 都对应一个 <code>*.xp3.sig</code> 签名文件，一律算正常。
+<div class="ap-alert"><b>无源码且只有 xp3：AI 很可能读不到内部内容，禁止假装探测。</b>普通用户手上通常只有 <code>data.xp3</code> / <code>patch.xp3</code>，AI 往往只能看到文件名，无法确认 xp3 里的 <code>title.csv</code> / <code>title.func</code> / <code>soundmode2.ks</code>。提示词 A 已改为<b>不先问版本，先看根目录第一层文件名</b>（不读 <code>plugin/</code>、<code>savedata/</code> 内部，<code>savedata/</code> 可缺；每个 xp3 的 <code>*.xp3.sig</code> 属正常），按下面白名单做<b>大小写严格一致且字节数逐字节一致</b>的判定：全部命中就直接判定为原正版（7 按钮、间距 80、最大 y=534、无 bgm2/xanadu），不再询问；只有出现非白名单文件名或字节数不符时，才问「这是否为 DMM DL 正版？」。若答否，再问标题菜单是否已有「用语词典」入口（或按钮数 7/9）；已有入口只更新词条数据与词典脚本，不再追加 xanadu 按钮；没有入口再按判定基线追加。仍无法判定时，默认按汉化版基线（UTF-16LE、9 按钮、间距 70）生成并说明是假设；菜单错位或乱码就停手，让用户提供标题菜单截图或只导出 <code>title.csv</code>。愿意自己解包则按下方 <a href="#unpack">GARBro 解包 xp3</a> 操作，解包后 AI 读真实文件、不再用默认假设。xp3 里 soundmode2/bgm2 看不到就不写相关跳转。</div>
+<div class="ap-note"><b>原正版根目录白名单（自动判定用，大小写与字节数必须严格一致）：</b>
+只看游戏根目录第一层名字与字节数；<code>plugin/</code>、<code>savedata/</code> 两个明文文件夹不用看内部，有就行，<code>savedata/</code> 没有也正常（没运行过游戏）。文件名与括号内字节数必须同时相符才算命中（本表字节数为原版目录实测值）。每个 xp3 都对应一个 <code>*.xp3.sig</code> 签名文件，一律算正常。
 <ul class="ap-list">
   <li><b>目录：</b><code>plugin/</code>、<code>savedata/</code>（可缺）</li>
-  <li><b>XP3：</b><code>bgm.xp3</code>、<code>data.xp3</code>、<code>patch.xp3</code>（可选，V1.01 补丁）、<code>evimage.xp3</code>、<code>fgimage.xp3</code>、<code>voice.xp3</code>，以及对应的 <code>*.xp3.sig</code></li>
-  <li><b>其他必要文件：</b><code>readme.txt</code>、<code>SupportTools.exe</code>、<code>Uninstall.exe</code>、<code>ファイル破損チェックツール.exe</code>、<code>ファイル破損チェックツール.ini</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf</code>、<code>少女神域∽少女天獄 -the garden of fifth zoa-.cfu</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe</code>、<code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.emb</code></li>
-  <li><b>可能存在的官方内容：</b><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-_patch_v1_01.exe</code>、<code>patch.txt</code></li>
-  <li><b>LEGUI 文件（存在完全正常）：</b><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.le.config</code></li>
-  <li><b>兼容 kirikiri old 2（存在也算正常）：</b><code>patch.tjs</code></li>
+  <li><b>XP3：</b><br><code>bgm.xp3</code>（329694429字节）、<br><code>data.xp3</code>（2068411193字节）、<br><code>patch.xp3</code>（3948397字节，可选，V1.01 补丁）、<br><code>evimage.xp3</code>（702012060字节）、<br><code>fgimage.xp3</code>（793891202字节）、<br><code>voice.xp3</code>（452240575字节）、<br>对应的签名文件：<code>bgm.xp3.sig</code>（212字节）、<code>data.xp3.sig</code>（212字节）、<code>patch.xp3.sig</code>（212字节）、<code>evimage.xp3.sig</code>（212字节）、<code>fgimage.xp3.sig</code>（212字节）、<code>voice.xp3.sig</code>（212字节）</li>
+  <li><b>其他必要文件：</b><br><code>readme.txt</code>（3532字节）、<br><code>SupportTools.exe</code>（409852字节）、<br><code>Uninstall.exe</code>（218280字节）、<br><code>ファイル破損チェックツール.exe</code>（588800字节）、<br><code>ファイル破損チェックツール.ini</code>（893字节）、<br><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf</code>（87字节）、<br><code>少女神域∽少女天獄 -the garden of fifth zoa-.cfu</code>（756字节）、<br><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe</code>（3711488字节）、<br><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.emb</code>（212字节）</li>
+  <li><b>可能存在的官方内容：</b><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-_patch_v1_01.exe</code>（4247482字节）、<code>patch.txt</code>（2836字节）</li>
+  <li><b>LEGUI 文件（存在完全正常）：</b><code>少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.le.config</code>（568字节）</li>
+  <li><b>兼容 kirikiri old 2（存在也算正常）：</b><code>patch.tjs</code>（38139字节）</li>
 </ul>
-<b>判定：</b>全部在上述范围内（<code>patch.xp3</code>、<code>savedata/</code> 允许不存在）→ 直接判定为<b>原正版</b>，不再问版本；只有出现非白名单文件名时，才询问是否为 <b>DMM DL 正版</b>（大小写严格一致）。自动判定原版只影响 UI 基线，不会自动改成 SJIS 包；输出编码仍按页首规则默认 UTF-16LE。</div>
+<b>判定：</b>全部在上述范围内且每个文件的字节数与括号内数值逐字节一致（<code>patch.xp3</code>、<code>savedata/</code> 允许不存在）→ 直接判定为<b>原正版</b>，不再问版本；文件名命中但字节数不符，或出现非白名单文件名，都按非白名单处理，才询问是否为 <b>DMM DL 正版</b>（大小写严格一致）。自动判定原版只影响 UI 基线，不会自动改成 SJIS 包；输出编码仍按页首规则默认 UTF-16LE。</div>
 <div class="ap-note"><b>KR2 / KRZ 自动检测：读取游戏 exe 的「文件说明」</b>
 在 Windows 下，AI 可以用 PowerShell 只读 exe 版本信息（不运行 exe）：<br>
 <code>(Get-Item -LiteralPath '&lt;游戏exe完整路径&gt;').VersionInfo.FileDescription</code><br>
@@ -116,7 +116,7 @@ GitHub仓库链接：<a href="https://github.com/thegalgame/svsyxanadu" target="
   <div class="bar"><b>只读环境探测（PowerShell）</b><span>点右侧按钮复制命令</span><button type="button" class="cp" data-copy="prompt">复制命令</button></div>
   <pre class="prompt">$root = '&lt;游戏根目录&gt;'
 Write-Output '=== ROOT ==='
-Get-ChildItem -LiteralPath $root -Force | Sort-Object Name | Select-Object @{n='Type';e={if($_.PSIsContainer){'DIR'}else{'FILE'}}},Name
+Get-ChildItem -LiteralPath $root -Force | Sort-Object Name | Select-Object @{n='Type';e={if($_.PSIsContainer){'DIR'}else{'FILE'}}},Name,@{n='Length';e={if($_.PSIsContainer){''}else{$_.Length}}}
 Write-Output '=== EXE ==='
 Get-ChildItem -LiteralPath $root -Filter *.exe -File | Where-Object { $_.Name -like '*Fifth Zoa*' } | ForEach-Object {
   $v = $_.VersionInfo
@@ -126,7 +126,7 @@ Write-Output '=== PATCH XP3 ==='
 Get-ChildItem -LiteralPath $root -Filter 'patch*.xp3' -File | Sort-Object Name | Select-Object Name,Length</pre>
 </div>
 <div class="ap-note"><b>统一回报模板（用户手动复制填写）：</b><br>
-<code>根目录清单：……</code><br>
+<code>根目录清单（每个文件带字节数）：……</code><br>
 <code>游戏 exe 文件名：……</code><br>
 <code>文件说明 FileDescription：……</code><br>
 <code>已有 patchN.xp3：……（没有写“无”）</code><br>
@@ -152,7 +152,7 @@ Get-ChildItem -LiteralPath $root -Filter 'patch*.xp3' -File | Sort-Object Name |
 <p class="ap-p">词典内部页 <code>xanadu_index.csv</code> / <code>xanadu_word.csv</code> 是固定 1280×720 布局，与标题菜单无关，可整份使用附录版；编码默认保持 UTF-16LE，若走 KRZ 兜底则这两个 CSV 用 GB2312，SJIS 应急才转 shift_jis。两套提示词里都已写入这套自适应规则。</p>
 
 <h2 class="ap-h2" id="mode-a">① 普通用户（没有源码）</h2>
-<p class="ap-p">适用：手上只有游戏本体和网页，没有解包目录、不会写 TJS。这段提示词<b>从零开始</b>说明每一步怎么做，并把涉及修改的 tjs / ks / csv / func 完整源码放在页面末尾，AI 可以直接取用。注意：如果用户只有 <code>.xp3</code>，AI 往往读不到 xp3 内部；提示词会先看根目录第一层文件名，按原正版白名单自动判定，全部命中就不再问版本，只有出现非白名单文件才询问是否 DMM DL 正版；同时可读取游戏 exe 的「文件说明」区分 KR2（<code>TVP(KIRIKIRI) 2 core</code>）与 KRZ（<code>TVP(KIRIKIRI) Z core</code>），读不到就请用户看 exe 属性，不假装读过；仍无法判定时按汉化版默认基线生成并说明假设，不会假装探测 xp3。如果用户愿意自己用 GARBro 解包到独立临时目录，可按下方 <a href="#unpack">GARBro 解包 xp3</a> 操作，提示词随后会读取真实文件、不再走默认假设。</p>
+<p class="ap-p">适用：手上只有游戏本体和网页，没有解包目录、不会写 TJS。这段提示词<b>从零开始</b>说明每一步怎么做，并把涉及修改的 tjs / ks / csv / func 完整源码放在页面末尾，AI 可以直接取用。注意：如果用户只有 <code>.xp3</code>，AI 往往读不到 xp3 内部；提示词会先看根目录第一层文件名，按原正版白名单（文件名与字节数）自动判定，全部命中就不再问版本，只有出现非白名单文件或字节数不符才询问是否 DMM DL 正版；同时可读取游戏 exe 的「文件说明」区分 KR2（<code>TVP(KIRIKIRI) 2 core</code>）与 KRZ（<code>TVP(KIRIKIRI) Z core</code>），读不到就请用户看 exe 属性，不假装读过；仍无法判定时按汉化版默认基线生成并说明假设，不会假装探测 xp3。如果用户愿意自己用 GARBro 解包到独立临时目录，可按下方 <a href="#unpack">GARBro 解包 xp3</a> 操作，提示词随后会读取真实文件、不再走默认假设。</p>
 <div class="ap-prompt">
   <div class="bar"><b>提示词 A · 无源码用户</b><span>点右侧按钮复制整段</span><button type="button" class="cp" data-copy="prompt">复制提示词</button></div>
   <pre class="prompt">你是 Kirikiri2 游戏补丁开发助手。请严格按下面的步骤，为《少女神域∽少女天獄》制作「游戏内词典」补丁包。
@@ -284,12 +284,12 @@ xanadu_word@up%button;over.png                          53 x 47
 
 【无源码且只有 xp3：读不到内部内容时的强制回退】
 无源码用户通常只有 data.xp3、patch.xp3，AI 一般只能看到文件名，无法直接读取或确认 xp3 里的 title.csv / title.func / soundmode2.ks。禁止假装已经解开或探测过 xp3 内容，也不要把 xp3 当文件夹扫描；不要因为读不到 xp3 就擅自停下整套流程。
-不要先问用户版本；先列出游戏根目录第一层的文件/文件夹名（只看名字，不读内容；plugin/、savedata/ 两个明文文件夹不用看内部，有就行，savedata 没有也正常）。能执行命令时可用页面「只读环境探测」命令一次输出根目录、exe 文件说明与 patch*.xp3；不能执行时按页面「统一回报模板」问用户，不要假装读取。按下面白名单做大小写严格一致的判断：
-- 必要/正常目录与文件：plugin/、savedata/（可缺）、bgm.xp3、data.xp3、patch.xp3（可选，V1.01 补丁）、evimage.xp3、fgimage.xp3、voice.xp3；每个 xp3 对应的 *.xp3.sig 签名文件一律算正常；readme.txt、SupportTools.exe、Uninstall.exe、ファイル破損チェックツール.exe、ファイル破損チェックツール.ini、少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf、少女神域∽少女天獄 -the garden of fifth zoa-.cfu、少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe、少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.emb
-- 可能存在的官方内容：少女神域∽少女天獄 -The Garden of Fifth Zoa-_patch_v1_01.exe、patch.txt
-- LEGUI 文件（正常）：少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.le.config
-- 兼容 kirikiri old 2 的文件（正常）：patch.tjs
-如果根目录所有名字都在白名单内（patch.xp3、savedata 允许不存在）：直接判定为原正版（DMM DL / 日文原版），不要再问用户版本；按原正版 7 按钮基线处理（间距 80、最大 y=534、无 bgm2/xanadu）。只有出现非白名单文件名时，才询问用户：「这是否为 DMM DL 正版？（文件名大小写严格一致）」答「是」按原正版基线；答「否」再问标题菜单是否已有「用语词典」入口（或按钮数 7/9），没有入口就按汉化版基线（9 按钮、间距 70、UTF-16LE）重建。
+不要先问用户版本；先列出游戏根目录第一层的文件/文件夹名（只看名字，不读内容；plugin/、savedata/ 两个明文文件夹不用看内部，有就行，savedata 没有也正常）。能执行命令时可用页面「只读环境探测」命令一次输出根目录（含字节数）、exe 文件说明与 patch*.xp3；不能执行时按页面「统一回报模板」问用户，不要假装读取。按下面白名单做大小写严格一致且每个文件字节数逐字节一致的判断（文件名后括号内为原版实测字节数）：
+- 必要/正常目录与文件：plugin/、savedata/（可缺）、bgm.xp3（329694429字节）、data.xp3（2068411193字节）、patch.xp3（3948397字节，可选，V1.01 补丁）、evimage.xp3（702012060字节）、fgimage.xp3（793891202字节）、voice.xp3（452240575字节）；每个 xp3 对应的 *.xp3.sig 签名文件一律算正常，均为212字节（bgm.xp3.sig、data.xp3.sig、patch.xp3.sig、evimage.xp3.sig、fgimage.xp3.sig、voice.xp3.sig）；readme.txt（3532字节）、SupportTools.exe（409852字节）、Uninstall.exe（218280字节）、ファイル破損チェックツール.exe（588800字节）、ファイル破損チェックツール.ini（893字节）、少女神域∽少女天獄 -The Garden of Fifth Zoa-.cf（87字节）、少女神域∽少女天獄 -the garden of fifth zoa-.cfu（756字节）、少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe（3711488字节）、少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.emb（212字节）
+- 可能存在的官方内容：少女神域∽少女天獄 -The Garden of Fifth Zoa-_patch_v1_01.exe（4247482字节）、patch.txt（2836字节）
+- LEGUI 文件（正常）：少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe.le.config（568字节）
+- 兼容 kirikiri old 2 的文件（正常）：patch.tjs（38139字节）
+如果根目录所有名字都在白名单内且每个文件字节数与括号内数值逐字节一致（patch.xp3、savedata 允许不存在）：直接判定为原正版（DMM DL / 日文原版），不要再问用户版本；按原正版 7 按钮基线处理（间距 80、最大 y=534、无 bgm2/xanadu）。只有出现非白名单文件名或字节数不符时，才询问用户：「这是否为 DMM DL 正版？（文件名大小写严格一致）」答「是」按原正版基线；答「否」再问标题菜单是否已有「用语词典」入口（或按钮数 7/9），没有入口就按汉化版基线（9 按钮、间距 70、UTF-16LE）重建。
 【KR2 / KRZ 判定：读取游戏 exe 的「文件说明」】
 不要凭感觉猜引擎。游戏根目录里的《少女神域∽少女天獄 -The Garden of Fifth Zoa-.exe》带有版本信息，读取它的 FileDescription（文件说明，只读，不要运行 exe）：
 - KR2：TVP(KIRIKIRI) 2 core / Scripting Platform for Win32（`)` 与 `2` 之间有一个空格）
@@ -4873,8 +4873,8 @@ eval,names,call,uiloadSysSE,xanadu
 <div class="ap-note">第一行注释里的 <code>単語 / 読み(分類/ソート用) / 解説</code> 是表头说明，必须照抄；第二行是 96 个 <code>-</code> 加 <code>,,</code>。数据行三列依次是<b>词条名 / 分类 / TXT 文件名</b>，分类用一个字（如「分」「世」「神」），TXT 文件名与步骤 2 实际生成的逐个对应。这是格式样例，实际行数由当前词条数决定，不要照抄这几行占位内容。</div>
 <p class="ap-note"><b>参考资料：</b><a href="https://skillhub.cn/skills/user_6820dc43/kirikiri-skill" target="_blank" rel="noopener">kirikiri skill（SkillHub）</a>。本页的补丁机制依据其中的 <code>references/kag3doc/Distribute.md</code> 与 <code>references/game_code/system/Initialize.tjs.md</code> 整理：patch 包按数字顺序连续搜索、编号大者优先、包内平铺。</p>
 <footer class="ap-foot">
-  <div><b>生成时间：</b>2026-12-22 21:18:10　<b>网页词条：</b>192 条（entry1 + entry2）　<b>提示词版本：</b>v1.5</div>
-  <div><b>最近更新：</b>新增独立「版本与目录判定」章节与只读环境探测/回报模板；补齐原正版根目录白名单、KR2/KRZ exe 文件说明检测；新增 KRZ 兜底编码（文本 UTF-8，CSV/func GB2312）；补充更新/回滚、封包自检、HTML→TXT 边界、编码速查与排错定位；补充报错日志位置 <code>savedata/krkr.console.log</code>。</div>
+  <div><b>生成时间：</b>2026-12-31 00:42:17　<b>网页词条：</b>192 条（entry1 + entry2）　<b>提示词版本：</b>v1.6</div>
+  <div><b>最近更新：</b>原正版白名单补全实测字节数，自动判定新增「文件名与字节数逐字节一致」条件，只读环境探测命令增加 Length 列；新增独立「版本与目录判定」章节与只读环境探测/回报模板；补齐原正版根目录白名单、KR2/KRZ exe 文件说明检测；新增 KRZ 兜底编码（文本 UTF-8，CSV/func GB2312）；补充更新/回滚、封包自检、HTML→TXT 边界、编码速查与排错定位；补充报错日志位置 <code>savedata/krkr.console.log</code>。</div>
   <div>如果页面内容和你的预览不一致，按 <b>Ctrl+F5</b> 强制刷新；本页由 <code>_gen/build_ai_prompt_page.py</code> 生成。</div>
 </footer>
 
